@@ -1,13 +1,12 @@
 import { drawCharacter } from './characters.js';
 import { THEMES } from './themes/index.js';
+import { PERF } from './perf.js';
 
 const TAU = Math.PI * 2;
 
 const CACHE_MAX_SIDE = 4096;
-// Điện thoại (màn hình cảm ứng) dùng ảnh đệm nhỏ hơn để không bị trình duyệt giết tab vì hết bộ nhớ.
-const IS_TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-// Android tầm trung hay bị Chrome xoá trắng canvas lớn khi thiếu bộ nhớ đồ hoạ => điện thoại chỉ dùng ~4 triệu pixel.
-const CACHE_MAX_PIXELS = IS_TOUCH ? 4_000_000 : 14_000_000;
+// Máy yếu / điện thoại dùng ảnh đệm nhỏ (Chrome Android hay xoá trắng canvas lớn khi thiếu bộ nhớ đồ hoạ).
+const CACHE_MAX_PIXELS = PERF.cachePixels;
 const CACHE_MAX_SCALE = 2;
 
 const inRect = (x, y, pad, r) => x + pad > r.x0 && x - pad < r.x1 && y + pad > r.y0 && y - pad < r.y1;

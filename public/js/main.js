@@ -17,7 +17,7 @@ const COLORS = { me: '#16a34a', opp: '#f97316' };
 const HINT_PENALTY = 10000;
 const MISS_LOCK = 800;
 const TOUCH_SLOP = 14; // px màn hình: chạm lệch trong khoảng này quanh Bubu/Dudu vẫn tính là trúng
-const IS_TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+import { IS_TOUCH } from './perf.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const state = {
@@ -360,10 +360,14 @@ function markFound(target, who) {
   view.requestDraw();
 }
 
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
 // ---------- Chơi một mình ----------
 async function startScene(seed, level, theme, shape) {
+  toast('🐻 Đang chuẩn bị bản đồ…', 4000);
   await spritesReady;
   await document.fonts?.ready; // để chữ trên biển hiệu vẽ đúng font
+  await nextFrame(); // cho thông báo kịp hiện ra trước khi vẽ bản đồ (máy yếu mất 1-2 giây)
   state.scene = buildScene(seed, level, state.sprites, theme, shape);
   state.cache = createSceneCache(state.scene, () => view.requestDraw());
   drawRoundPortraits();

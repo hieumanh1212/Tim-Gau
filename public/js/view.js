@@ -1,4 +1,5 @@
 // Khung nhìn canvas: phóng to / thu nhỏ (lăn chuột, chụm 2 ngón), kéo để di chuyển, chạm để chọn.
+import { PERF } from './perf.js';
 const MIN_ZOOM_RANGE = 4; // luôn zoom được ít nhất 4 lần so với toàn cảnh
 const MAX_ABS_SCALE = 3; // ...và tối thiểu tới mức nhân vật hiện to gấp 3 kích thước gốc
 const TAP_SLOP = 8;
@@ -55,7 +56,7 @@ export class Viewport {
   resize() {
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, PERF.maxDpr);
     this.vw = rect.width;
     this.vh = rect.height;
     this.canvas.width = Math.round(rect.width * this.dpr);

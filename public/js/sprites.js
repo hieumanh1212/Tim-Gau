@@ -1,6 +1,8 @@
 // Tải ảnh Bubu / Dudu từ public/assets/bubu, public/assets/dudu (danh sách trong assets/manifest.json).
 // Mỗi ảnh được cắt bỏ viền trong suốt và lưu mặt nạ alpha để bấm trúng chính xác theo hình.
-const MAX_SIDE = 320;
+import { PERF } from './perf.js';
+
+const MAX_SIDE = PERF.spriteSide; // máy yếu xử lý ảnh nhỏ hơn => tải nhanh, ít bộ nhớ
 const ALPHA_MIN = 24;
 const BG_TOLERANCE = 60;
 const MIN_CLEAR_BORDER = 0.85; // ít nhất 85% mép ảnh phải xoá được nền thì mới dùng ảnh
