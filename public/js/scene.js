@@ -1,9 +1,9 @@
 // Sinh bức hình từ seed + mức độ + bối cảnh. Cùng input => cùng kết quả trên mọi máy.
 import { mulberry32, pick, range, shuffle } from './rng.js';
-import { TARGET_SPECS, makeDecoy, hitLocal, randomMood } from './characters.js';
+import { TARGET_SPECS, DEFAULT_OUTFITS, makeDecoy, hitLocal, randomMood } from './characters.js';
 import { spriteHit } from './sprites.js';
 import { THEMES, resolveTheme } from './themes/index.js';
-import { makeGrid, freeCells } from './themes/layout.js';
+import { makeGrid, freeCells, carveLanes, laneY } from './themes/layout.js';
 
 export const LEVELS = {
   easy: { count: 100, tricky: 0.25, label: 'Dễ' },
@@ -18,6 +18,8 @@ const PROP_FILL = 0.85; // dùng 85% số ô dư cho đồ vật, phần còn l�
 const NO_SPRITES = { bubu: [], dudu: [] };
 // Tỉ lệ cột/hàng của lưới: 'portrait' => bản đồ dọc (hợp điện thoại), 'landscape' => bản đồ ngang.
 const SHAPE_RATIO = { portrait: 0.75, landscape: 1.7 };
+const LANE_HALF = 0.95; // vùng trống quanh tâm làn (theo chiều cao ô) – không đặt nhân vật/đồ vật
+const LANE_DRAW = 1.0; // bề rộng vẽ làn (theo chiều cao ô)
 
 // Hai luồng ngẫu nhiên tách biệt: "layout" (vị trí, đồ vật) và "looks" (ngoại hình / ảnh).
 // Nhờ vậy vị trí Bubu/Dudu luôn giống nhau trên 2 máy kể cả khi số ảnh tải được khác nhau.
@@ -28,43 +30,99 @@ export function buildScene(seed, levelKey, sprites = NO_SPRITES, themeKey = 'ran
   const layout = mulberry32(seed);
   const looks = mulberry32(seed ^ LOOK_SALT);
 
-  const totalCells = Math.ceil(cfg.count / (1 - theme.propShare));
-  const cols = Math.ceil(Math.sqrt(totalCells * (SHAPE_RATIO[shape] || SHAPE_RATIO.portrait)));
-  const rows = Math.ceil(totalCells / cols);
-  const grid = makeGrid(cols, rows, Math.floor((cols * rows - cfg.count) * PROP_FILL));
   const top = theme.topBand * CELL_H;
+  const { grid, lanes, width, height } = planGrid(cfg, theme, laneSpecs(layout, theme), top, shape);
   const props = theme.layout(layout, grid).map((p) => propRect(p, top));
 
   const cells = shuffle(layout, freeCells(grid)).slice(0, cfg.count);
+  const outfits = theme.outfits || DEFAULT_OUTFITS;
   const chars = cells
-    .map((cell, i) => ({ ...place(layout, cell, top), ...specFor(i, looks, cfg, sprites) }))
+    .map((cell, i) => ({ ...place(layout, cell, top), ...specFor(i, looks, cfg, sprites, outfits) }))
     .sort((a, b) => a.y - b.y);
   const layers = [...chars, ...props].sort((a, b) => baseOf(a) - baseOf(b));
 
-  const width = (cols + 1) * CELL_W;
-  const height = (rows + 1) * CELL_H + top;
-  const decor = makeDecor(layout, theme, width, height, top);
-  return { seed, level, theme: theme.key, width, height, top, chars, layers, decor };
+  // Không rải cỏ/lá/hoa đè lên sông, đường mòn, đường phố.
+  const decor = makeDecor(layout, theme, width, height, top).filter(
+    (d) => !lanes.some((lane) => Math.abs(d.y - laneY(lane, d.x)) < lane.width / 2 + 8),
+  );
+  return { seed, level, theme: theme.key, width, height, top, chars, layers, decor, lanes };
 }
 
-function specFor(i, rnd, cfg, sprites) {
+// Chọn kích thước lưới sao cho sau khi khoét làn (sông/đường) vẫn đủ chỗ cho nhân vật + đồ vật.
+function planGrid(cfg, theme, specs, top, shape) {
+  const needed = Math.ceil(cfg.count / (1 - theme.propShare));
+  const cols = Math.ceil(Math.sqrt(needed * (SHAPE_RATIO[shape] || SHAPE_RATIO.portrait)));
+  const cellCenter = (c, r) => [(c + 1) * CELL_W, top + (r + 1) * CELL_H];
+  for (let rows = Math.ceil(needed / cols); ; rows++) {
+    const width = (cols + 1) * CELL_W;
+    const height = (rows + 1) * CELL_H + top;
+    const lanes = specs.map((s) => laneWorld(s, width, height, top));
+    const grid = makeGrid(cols, rows, 0);
+    carveLanes(grid, lanes, cellCenter);
+    const free = freeCells(grid).length;
+    if (free >= needed) {
+      grid.budget = Math.floor((free - cfg.count) * PROP_FILL);
+      return { grid, lanes, width, height };
+    }
+  }
+}
+
+// Thông số làn dạng tỉ lệ (0..1), đổi sang toạ độ thế giới trong laneWorld khi đã biết kích thước bản đồ.
+function laneSpecs(rnd, theme) {
+  const n = theme.lanes || 0;
+  return Array.from({ length: n }, (_, i) => ({
+    v: (i + 1) / (n + 1) + range(rnd, -0.06, 0.06),
+    amp: range(rnd, 0.03, 0.07),
+    waves: range(rnd, 0.8, 1.6),
+    phase: rnd() * Math.PI * 2,
+    bridges: 2 + Math.floor(rnd() * 2),
+    shift: rnd() - 0.5,
+  }));
+}
+
+function laneWorld(spec, width, height, top) {
+  const span = height - top;
+  const bridges = Array.from({ length: spec.bridges }, (_, b) => (width * (b + 0.5 + spec.shift * 0.5)) / spec.bridges);
+  return {
+    cy: top + span * spec.v,
+    amp: span * spec.amp,
+    period: width / spec.waves,
+    phase: spec.phase,
+    half: CELL_H * LANE_HALF,
+    width: CELL_H * LANE_DRAW,
+    bridges,
+  };
+}
+
+function specFor(i, rnd, cfg, sprites, outfits) {
   if (i === 0) return targetSpec('bubu', rnd, sprites);
   if (i === 1) return targetSpec('dudu', rnd, sprites);
-  return makeDecoy(rnd, rnd() < cfg.tricky);
+  return makeDecoy(rnd, rnd() < cfg.tricky, outfits);
 }
 
 function targetSpec(target, rnd, sprites) {
   const list = sprites[target];
   const base = { ...TARGET_SPECS[target], held: null }; // hàng thật không cầm đồ
-  return list.length ? { ...base, sprite: pick(rnd, list) } : base;
+  const sprite = list.length ? pickSprite(rnd, list) : null;
+  return sprite ? { ...base, sprite } : base;
+}
+
+// Chọn theo vị trí trong danh sách (có chỗ trống = ảnh bị bỏ qua); trúng chỗ trống thì lấy ảnh kế tiếp.
+function pickSprite(rnd, list) {
+  const start = Math.floor(rnd() * list.length);
+  for (let k = 0; k < list.length; k++) {
+    const sprite = list[(start + k) % list.length];
+    if (sprite) return sprite;
+  }
+  return null;
 }
 
 function place(rnd, cell, top) {
   return {
-    x: (cell.c + 1) * CELL_W + range(rnd, -0.18, 0.18) * CELL_W,
-    y: top + (cell.r + 1) * CELL_H + range(rnd, -0.12, 0.12) * CELL_H,
-    s: CELL_H * range(rnd, 1, 1.2),
-    rot: range(rnd, -0.3, 0.3),
+    x: (cell.c + 1) * CELL_W + range(rnd, -0.25, 0.25) * CELL_W, // lệch nhiều hơn => trông như đám đông tự nhiên
+    y: top + (cell.r + 1) * CELL_H + range(rnd, -0.16, 0.16) * CELL_H,
+    s: CELL_H * range(rnd, 1, 1.15),
+    rot: range(rnd, -0.15, 0.15), // đứng thẳng hơn, giống tranh mẫu
     flip: rnd() < 0.5,
     wave: rnd() < 0.25,
     ...randomMood(rnd),

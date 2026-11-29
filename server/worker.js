@@ -9,6 +9,10 @@ const LEVELS = new Set(['easy', 'medium', 'hard']);
 const TARGETS = new Set(['bubu', 'dudu']);
 const ROOM_PATH = /^\/room\/([A-Za-z0-9]{4,8})$/;
 const THEME_KEY = /^[a-z]{1,16}$/; // tên bối cảnh do client định nghĩa; 'random' => client tự chọn theo seed
+const CLIENT_ID = /^[A-Za-z0-9-]{6,40}$/;
+// Điện thoại hay rớt kết nối khi chuyển app (mở Zalo gửi link, tắt màn hình...): giữ chỗ 20 giây.
+// Kết nối lại kịp (cùng clientId) => vào lại đúng ván, giữ nguyên điểm.
+const GRACE_MS = 20000;
 
 export default {
   async fetch(request, env) {
@@ -44,6 +48,7 @@ const HANDLERS = {
   hello: (room, player, msg) => room.setName(player, msg.name),
   start: (room, player, msg) => room.start(player, msg.level, msg.theme),
   claim: (room, player, msg) => room.claim(player, msg),
+  bye: (room, player) => room.drop(player), // người chơi chủ động rời phòng => rời ngay, không giữ chỗ
   ping: () => {},
 };
 
@@ -56,27 +61,57 @@ export class Room extends DurableObject {
     this.timer = null;
   }
 
-  async fetch() {
+  async fetch(request) {
+    const cid = new URL(request.url).searchParams.get('cid') || '';
     const [client, server] = Object.values(new WebSocketPair());
     server.accept();
-    this.join(server);
+    this.join(server, CLIENT_ID.test(cid) ? cid : crypto.randomUUID());
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  join(ws) {
+  join(ws, cid) {
+    const existing = [...this.players.values()].find((p) => p.cid === cid);
+    if (existing) {
+      this.resume(existing, ws);
+      return;
+    }
     if (this.players.size >= MAX_PLAYERS) {
       send(ws, { t: 'error', fatal: true, msg: 'Phòng đã đủ 2 người chơi.' });
       ws.close(1008, 'Room full');
       return;
     }
-    const player = { id: crypto.randomUUID().slice(0, 8), ws, name: 'Gấu con', score: 0 };
+    const player = { id: crypto.randomUUID().slice(0, 8), cid, ws: null, name: 'Gấu con', score: 0, dropTimer: null };
     this.players.set(player.id, player);
     this.hostId ??= player.id;
-    ws.addEventListener('message', (ev) => this.onMessage(player, ev.data));
-    ws.addEventListener('close', () => this.leave(player));
-    ws.addEventListener('error', () => this.leave(player));
-    send(ws, { t: 'welcome', you: player.id });
+    this.attach(player, ws);
     this.broadcastRoom();
+  }
+
+  attach(player, ws) {
+    player.ws = ws;
+    ws.addEventListener('message', (ev) => this.onMessage(player, ev.data));
+    ws.addEventListener('close', () => this.leave(player, ws));
+    ws.addEventListener('error', () => this.leave(player, ws));
+    send(ws, { t: 'welcome', you: player.id });
+  }
+
+  // Người chơi quay lại sau khi rớt mạng: thay socket mới, gửi lại ván đang chơi + những gì đã được tìm thấy.
+  resume(player, ws) {
+    clearTimeout(player.dropTimer);
+    const old = player.ws;
+    this.attach(player, ws);
+    if (old) old.close(1000, 'Replaced');
+    this.broadcastRoom();
+    this.broadcast({ t: 'peerBack', id: player.id }, player.id);
+    if (this.game) this.sendGameState(player);
+  }
+
+  sendGameState(player) {
+    const game = this.game;
+    send(player.ws, { t: 'round', round: game.round, total: MAX_ROUNDS, level: game.level, theme: game.theme, seed: game.seed });
+    for (const [target, by] of Object.entries(game.claimed)) {
+      send(player.ws, { t: 'claimed', round: game.round, target, by, players: this.playerList() });
+    }
   }
 
   onMessage(player, raw) {
@@ -95,8 +130,8 @@ export class Room extends DurableObject {
       send(player.ws, { t: 'error', msg: 'Chỉ chủ phòng mới bắt đầu được.' });
       return;
     }
-    if (this.players.size < MAX_PLAYERS) {
-      send(player.ws, { t: 'error', msg: 'Cần đủ 2 người chơi.' });
+    if (this.players.size < MAX_PLAYERS || !this.allConnected()) {
+      send(player.ws, { t: 'error', msg: 'Cần đủ 2 người chơi đang kết nối.' });
       return;
     }
     this.clearTimer();
@@ -115,13 +150,14 @@ export class Room extends DurableObject {
     if (!game) return;
     game.round += 1;
     game.claimed = {};
+    game.seed = Math.floor(Math.random() * 2 ** 31); // lưu lại để gửi cho người chơi kết nối lại giữa ván
     this.broadcast({
       t: 'round',
       round: game.round,
       total: MAX_ROUNDS,
       level: game.level,
       theme: game.theme,
-      seed: Math.floor(Math.random() * 2 ** 31),
+      seed: game.seed,
     });
   }
 
@@ -147,8 +183,21 @@ export class Room extends DurableObject {
     this.broadcastRoom();
   }
 
-  leave(player) {
+  // Socket bị đóng/rớt: chưa xoá người chơi ngay mà giữ chỗ GRACE_MS để họ kịp kết nối lại.
+  leave(player, ws) {
+    if (player.ws !== ws || !this.players.has(player.id)) return; // socket cũ đã được thay
+    player.ws = null;
+    this.broadcast({ t: 'peerAway', id: player.id }, player.id);
+    this.broadcastRoom(); // để HUD hiện 💤 cạnh tên người đang mất kết nối
+    clearTimeout(player.dropTimer);
+    player.dropTimer = setTimeout(() => this.drop(player), GRACE_MS);
+  }
+
+  // Xoá hẳn người chơi khỏi phòng (hết giờ chờ, hoặc chủ động rời).
+  drop(player) {
+    clearTimeout(player.dropTimer);
     if (!this.players.delete(player.id)) return;
+    if (player.ws) player.ws.close(1000, 'Bye');
     if (this.hostId === player.id) this.hostId = this.players.keys().next().value ?? null;
     if (this.game) {
       this.game = null;
@@ -158,20 +207,27 @@ export class Room extends DurableObject {
     this.broadcastRoom();
   }
 
+  allConnected() {
+    return [...this.players.values()].every((p) => p.ws);
+  }
+
   clearTimer() {
     clearTimeout(this.timer);
     this.timer = null;
   }
 
   playerList() {
-    return [...this.players.values()].map(({ id, name, score }) => ({ id, name, score }));
+    return [...this.players.values()].map(({ id, name, score, ws }) => ({ id, name, score, away: !ws }));
   }
 
   broadcastRoom() {
     this.broadcast({ t: 'room', host: this.hostId, players: this.playerList(), playing: Boolean(this.game) });
   }
 
-  broadcast(msg) {
-    for (const p of this.players.values()) send(p.ws, msg);
+  // exceptId: không gửi cho người này (VD: báo "đối thủ mất kết nối" thì không gửi cho chính họ).
+  broadcast(msg, exceptId = null) {
+    for (const p of this.players.values()) {
+      if (p.ws && p.id !== exceptId) send(p.ws, msg);
+    }
   }
 }

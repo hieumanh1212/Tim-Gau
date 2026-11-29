@@ -44,9 +44,11 @@ export class Net {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(obj));
   }
 
+  // Chủ động rời phòng: báo "bye" để server xoá ngay (không giữ chỗ chờ kết nối lại).
   close() {
     this.closedByUser = true;
     clearInterval(this.pingTimer);
+    this.send({ t: 'bye' });
     this.ws?.close();
   }
 }

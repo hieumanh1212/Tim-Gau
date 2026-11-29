@@ -165,7 +165,9 @@ async function loadGroup(base, folder, files) {
   const sprites = await Promise.all(
     list.map((f, i) => loadSprite(`${base}/${folder}/${encodeURIComponent(f)}`, `${folder}-${i}`)),
   );
-  return sprites.filter(Boolean);
+  // Giữ nguyên vị trí (ảnh bị bỏ qua => null) để chỉ số ảnh giống nhau trên mọi máy:
+  // nếu 1 ảnh sát ngưỡng bị bỏ qua ở máy này mà không bị ở máy kia, các ảnh khác vẫn không bị lệch.
+  return sprites;
 }
 
 export async function loadSprites(base = 'assets') {

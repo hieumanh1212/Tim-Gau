@@ -42,6 +42,7 @@ const state = {
   players: [],
   round: 0,
   totalRounds: 0,
+  sceneReady: Promise.resolve(false),
   sprites: { bubu: [], dudu: [] },
 };
 
@@ -187,7 +188,7 @@ function updateHud() {
 function scoreChip(p) {
   const el = document.createElement('span');
   el.className = `chip ${p.id === state.myId ? 'me' : 'opp'}`;
-  el.textContent = `${p.name}: ${p.score}`;
+  el.textContent = `${p.away ? '💤 ' : ''}${p.name}: ${p.score}`;
   return el;
 }
 
@@ -198,7 +199,7 @@ function renderScores() {
 }
 
 function randomPortraitSpec(target) {
-  const list = state.sprites[target];
+  const list = state.sprites[target].filter(Boolean); // danh sách giữ chỗ trống cho ảnh bị bỏ qua
   if (!list.length) return TARGET_SPECS[target];
   return { ...TARGET_SPECS[target], sprite: list[Math.floor(Math.random() * list.length)] };
 }
@@ -361,13 +362,26 @@ function markFound(target, who) {
 }
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+let sceneToken = 0; // tăng mỗi khi dựng màn mới / thoát => huỷ lượt dựng màn cũ còn dang dở
+
+// Giải phóng ngay ảnh đệm cũ (Android hay xoá trắng canvas khi bộ nhớ đồ hoạ bị chiếm dồn).
+function releaseCache() {
+  if (!state.cache) return;
+  state.cache.canvas.width = 0;
+  state.cache.canvas.height = 0;
+  state.cache = null;
+}
 
 // ---------- Chơi một mình ----------
+// Trả về false nếu người chơi đã thoát trong lúc đang chuẩn bị bản đồ.
 async function startScene(seed, level, theme, shape) {
+  const token = ++sceneToken;
   toast('🐻 Đang chuẩn bị bản đồ…', 4000);
   await spritesReady;
   await document.fonts?.ready; // để chữ trên biển hiệu vẽ đúng font
   await nextFrame(); // cho thông báo kịp hiện ra trước khi vẽ bản đồ (máy yếu mất 1-2 giây)
+  if (token !== sceneToken || state.screen !== 'game') return false;
+  releaseCache();
   state.scene = buildScene(seed, level, state.sprites, theme, shape);
   state.cache = createSceneCache(state.scene, () => view.requestDraw());
   drawRoundPortraits();
@@ -383,12 +397,13 @@ async function startScene(seed, level, theme, shape) {
   updateTargetCards();
   updateHud();
   startTimer();
+  return true;
 }
 
 async function startSolo() {
   state.mode = 'solo';
   showScreen('game');
-  await startScene(randomSeed(), state.level, state.theme, deviceShape());
+  if (!(await startScene(randomSeed(), state.level, state.theme, deviceShape()))) return;
   toast(`${themeLabel()} – ${randomOf(START_LINES)}`, 2200);
   maybeShowTouchTip();
 }
@@ -436,6 +451,7 @@ function useHint() {
 }
 
 function goMenu() {
+  sceneToken++; // huỷ lượt dựng bản đồ đang dang dở (nếu có)
   stopTimer();
   hideModal();
   state.mode = 'solo';
@@ -459,30 +475,63 @@ const NET_HANDLERS = {
   gameOver: onGameOver,
   aborted: onAborted,
   error: onServerError,
+  peerAway: () => toast('💤 Đối thủ mất kết nối, chờ bạn ấy quay lại nhé…', 3000),
+  peerBack: () => toast('🎉 Đối thủ đã quay lại!'),
 };
 
+// Mã riêng của tab này: kết nối lại (sau khi rớt mạng / chuyển app) => server nhận ra và giữ nguyên chỗ, điểm.
+const CLIENT_ID = Array.from({ length: 16 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
+const RECONNECT_TRIES = 4;
+
+// Mở kết nối tới phòng `code`. Trả về true nếu thành công.
+async function openSocket(code) {
+  const net = new Net(`${serverUrl()}/room/${code}?cid=${CLIENT_ID}`);
+  net.onMessage = (m) => NET_HANDLERS[m.t]?.(m);
+  net.onClose = onNetClose;
+  state.net = net;
+  try {
+    await net.connect();
+  } catch {
+    state.net = null;
+    return false;
+  }
+  net.send({ t: 'hello', name: playerName() });
+  return true;
+}
+
 async function connectRoom(code) {
-  const base = serverUrl();
-  if (!base) {
+  if (!serverUrl()) {
     showModal('Chưa cấu hình máy chủ', 'Hãy điền serverUrl trong file config.js (xem README).', [{ label: 'OK' }]);
     return;
   }
   state.net?.close();
-  const net = new Net(`${base}/room/${code}`);
-  net.onMessage = (m) => NET_HANDLERS[m.t]?.(m);
-  net.onClose = onNetClose;
-  Object.assign(state, { net, room: code, mode: 'online', players: [], myId: null, hostId: null });
-  try {
-    await net.connect();
-  } catch {
-    Object.assign(state, { net: null, mode: 'solo' });
+  Object.assign(state, { room: code, mode: 'online', players: [], myId: null, hostId: null });
+  if (!(await openSocket(code))) {
+    Object.assign(state, { mode: 'solo', room: '' });
     showModal('Không kết nối được', 'Không kết nối được máy chủ socket. Thử lại sau nhé.', [{ label: 'OK' }]);
     return;
   }
-  net.send({ t: 'hello', name: playerName() });
   history.replaceState(null, '', `?room=${code}`);
   renderLobby();
   showScreen('lobby');
+}
+
+// Rớt kết nối (thường do chuyển app / tắt màn hình): tự kết nối lại vài lần.
+// Server giữ chỗ 20 giây => kịp quay lại thì tiếp tục đúng ván, giữ nguyên điểm.
+async function reconnect(code) {
+  for (let attempt = 1; attempt <= RECONNECT_TRIES; attempt++) {
+    toast('📶 Mất kết nối, đang kết nối lại…', 3000);
+    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+    if (state.room !== code) return; // người chơi đã tự thoát phòng
+    if (await openSocket(code)) {
+      toast('✅ Đã kết nối lại!');
+      return;
+    }
+  }
+  stopTimer();
+  showModal('Mất kết nối', 'Không kết nối lại được máy chủ. Kiểm tra mạng rồi vào phòng lại nhé.', [
+    { label: 'Về menu', fn: leaveRoom },
+  ]);
 }
 
 function joinRoom() {
@@ -495,17 +544,16 @@ function joinRoom() {
 }
 
 function leaveRoom() {
+  state.room = ''; // đặt trước khi đóng socket để không tự kết nối lại
   state.net?.close();
   state.net = null;
-  state.room = '';
   history.replaceState(null, '', location.pathname);
   goMenu();
 }
 
 function onNetClose() {
   state.net = null;
-  stopTimer();
-  showModal('Mất kết nối', 'Kết nối tới máy chủ bị gián đoạn.', [{ label: 'Về menu', fn: leaveRoom }]);
+  if (state.room) reconnect(state.room);
 }
 
 function onServerError(m) {
@@ -513,6 +561,7 @@ function onServerError(m) {
     toast(m.msg, 2500);
     return;
   }
+  state.room = ''; // phòng đầy => không tự kết nối lại
   state.net?.close();
   state.net = null;
   showModal('Không vào được phòng', m.msg, [{ label: 'OK', fn: leaveRoom }]);
@@ -584,7 +633,9 @@ async function onRound(m) {
   Object.assign(state, { mode: 'online', round: m.round, totalRounds: m.total, level: m.level });
   hideModal();
   showScreen('game');
-  await startScene(m.seed, m.level, m.theme, 'portrait');
+  // Khi vào lại giữa ván, server gửi ngay các con đã bị tìm thấy => onClaimed phải chờ bản đồ dựng xong.
+  state.sceneReady = startScene(m.seed, m.level, m.theme, 'portrait');
+  if (!(await state.sceneReady)) return;
   toast(`Ván ${m.round}/${m.total} · ${themeLabel()}`);
   maybeShowTouchTip();
 }
@@ -595,8 +646,9 @@ function nameOf(id) {
 
 const oppName = () => state.players.find((p) => p.id !== state.myId)?.name ?? 'Đối thủ';
 
-function onClaimed(m) {
+async function onClaimed(m) {
   if (m.round !== state.round) return;
+  if (!(await state.sceneReady)) return; // chờ bản đồ của ván này dựng xong (quan trọng khi vào lại giữa ván)
   state.pending.delete(m.target);
   state.players = m.players;
   renderScores();
