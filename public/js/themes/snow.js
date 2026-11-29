@@ -1,14 +1,17 @@
 // ❄️ Xứ tuyết: núi tuyết, tuyết rơi; thông phủ tuyết, người tuyết, lều tuyết, xe trượt, hộp quà. Nền trắng => khó tìm Bubu hơn!
-import { hash, pickBy, rrect, circle, poly, line, shadow, fillArea, vgrad } from './common.js';
+import { hash, pickBy, rrect, circle, poly, line, shadow, withLanes, fillArea, vgrad } from './common.js';
 import { scatterProps } from './layout.js';
-import { snowyPine, sparkle, PAIRS } from './props.js';
+import { snowyPine, snowyBirdhouse, snowRock, bench, sparkle, PAIRS } from './props.js';
 
 const SPECS = [
   { type: 'pine', w: 2, h: 2, weight: 5 },
-  { type: 'snowman', w: 1, h: 1, weight: 4 },
+  { type: 'birdhouse', w: 1, h: 1, weight: 4 },
+  { type: 'snowman', w: 1, h: 1, weight: 3 },
+  { type: 'rock', w: 1, h: 1, weight: 2 },
+  { type: 'bench', w: 2, h: 1, weight: 2 },
   { type: 'igloo', w: 2, h: 2, weight: 1 },
-  { type: 'sled', w: 2, h: 1, weight: 2 },
-  { type: 'gift', w: 1, h: 1, weight: 3 },
+  { type: 'sled', w: 2, h: 1, weight: 1 },
+  { type: 'gift', w: 1, h: 1, weight: 2 },
 ];
 
 function band(ctx, scene) {
@@ -95,18 +98,22 @@ function gift(ctx, p) {
   circle(ctx, cx + 7, base - 36, 6, ribbon);
 }
 
+const LANE_STYLE = { edge: '#9cc3dd', fill: '#dcecf7', shine: '#eef6fc', bridge: true };
+
 export default {
   key: 'snow',
   name: 'Xứ tuyết',
   icon: '❄️',
   topBand: 3,
   propShare: 0.28,
+  outfits: ['#7c5cc4', '#e8743b'], // màu đồng phục của các bạn thú
+  lanes: 1, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 0.4,
   decorTypes: ['sparkle'],
   decorColors: ['#93c5fd', '#bfdbfe'],
   band,
-  ground,
+  ground: withLanes(ground, LANE_STYLE),
   layout: (rnd, grid) => scatterProps(rnd, grid, SPECS),
-  props: { pine: snowyPine, snowman, igloo, sled, gift },
+  props: { pine: snowyPine, birdhouse: snowyBirdhouse, rock: snowRock, bench, snowman, igloo, sled, gift },
   decor: { sparkle },
 };

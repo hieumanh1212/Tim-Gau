@@ -150,6 +150,26 @@ export function rock(ctx, p) {
   cuteFace(ctx, cx, base - 12, 0.75);
 }
 
+// Đá phủ một lớp tuyết trên đỉnh.
+export function snowRock(ctx, p) {
+  rock(ctx, p);
+  oval(ctx, p.x + p.w / 2, p.y + p.h - 32, 19, 7, '#ffffff', false);
+}
+
+// Nhà chim nhỏ trên cột gỗ (mái phủ tuyết nếu snow = true).
+function drawBirdhouse(ctx, p, snow) {
+  const cx = centerX(p);
+  const base = p.y + p.h - 6;
+  shadow(ctx, cx, base, 10, 4);
+  rrect(ctx, cx - 3, p.y + 30, 6, base - p.y - 30, 2, '#8a5a3c');
+  rrect(ctx, cx - 15, p.y + 12, 30, 24, 3, pickBy(p.v, ['#c98a4b', '#b7794a', '#d4a373']));
+  poly(ctx, [[cx - 20, p.y + 15], [cx, p.y - 2], [cx + 20, p.y + 15]], snow ? '#ffffff' : '#9a3412');
+  circle(ctx, cx, p.y + 24, 5, '#3b2a22', false);
+}
+
+export const birdhouse = (ctx, p) => drawBirdhouse(ctx, p, false);
+export const snowyBirdhouse = (ctx, p) => drawBirdhouse(ctx, p, true);
+
 // Hàng rào gỗ nằm ngang từ x0 tới x1, chân ở y.
 export function fenceRow(ctx, x0, x1, y, h = 30, color = '#c98a4b') {
   rrect(ctx, x0, y - h * 0.75, x1 - x0, 6, 2, color);

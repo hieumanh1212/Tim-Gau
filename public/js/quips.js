@@ -8,6 +8,10 @@ const MISS_BY_KIND = {
   dog: ['Gâu! Tớ là cún 🐶', 'Cún con đi lạc thôi~', 'Gâu gâu, nhầm rồi!'],
   panda: ['Tớ là gấu trúc nha 🐼', 'Có quầng mắt mà!', 'Đang ăn tre, đừng phá~'],
   pig: ['Ủn ỉn~ 🐷', 'Heo con đây!', 'Ủn ỉn, nhầm rồi nha!'],
+  fox: ['Tớ là cáo nha 🦊', 'Đuôi cáo xù đây!', 'Cáo con tinh ranh nè~'],
+  frog: ['Ộp ộp! 🐸', 'Ếch xanh đây mà!', 'Ộp… nhầm rồi nha~'],
+  duck: ['Cạp cạp! 🐥', 'Vịt con đi lạc thôi~', 'Tớ có mỏ mà!'],
+  penguin: ['Tớ là cánh cụt nha 🐧', 'Lạnh quá đi~', 'Lạch bạch, nhầm rồi!'],
   bear: ['Tớ khác màu mà!', 'Gấu khác nha~', 'Không phải tớ đâu!', 'Tớ chỉ đi ngang qua thôi'],
 };
 const MISS_ACC = ['Tớ có phụ kiện mà! 😎', 'Tớ cosplay thôi~', 'Đồ giả đây, hihi', 'Nhìn kỹ cái mũ đi!'];

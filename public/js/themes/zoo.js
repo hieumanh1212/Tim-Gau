@@ -1,5 +1,5 @@
 // 🦁 Sở thú: cổng "SỞ THÚ", hươu cao cổ ló đầu sau hàng cây; chuồng thú có hồ nước, đá, cây, biển chỉ đường, rơm.
-import { hash, rrect, circle, oval, line, text, fillArea, vgrad, cloud } from './common.js';
+import { hash, rrect, circle, oval, line, text, withLanes, fillArea, vgrad, cloud } from './common.js';
 import { scatterProps } from './layout.js';
 import { tree, bush, bench, foodcart, hay, rock, signpost, fenceRow, tuft, flower } from './props.js';
 
@@ -57,17 +57,21 @@ function pen(ctx, p) {
   fenceRow(ctx, x - 4, x + w + 4, y + h + 4, 24, '#a16207');
 }
 
+const LANE_STYLE = { edge: '#d9c08a', fill: '#efdcae' };
+
 export default {
   key: 'zoo',
   name: 'Sở thú',
   icon: '🦁',
   topBand: 3,
   propShare: 0.3,
+  outfits: ['#65a30d', '#d97706'], // màu đồng phục của các bạn thú
+  lanes: 1, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 0.8,
   decorTypes: ['tuft', 'tuft', 'flower'],
   decorColors: ['#ffffff', '#fde047', '#f9a8d4'],
   band,
-  ground,
+  ground: withLanes(ground, LANE_STYLE),
   layout: (rnd, grid) => scatterProps(rnd, grid, SPECS),
   props: { pen, tree, bush, rock, hay, signpost, bench, foodcart },
   decor: { tuft, flower },

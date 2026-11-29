@@ -143,6 +143,8 @@ export default {
   icon: '🏖️',
   topBand: 3,
   propShare: 0.28,
+  outfits: ['#38bdf8', '#fb7185'], // màu đồng phục của các bạn thú
+  lanes: 0, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 0.5,
   decorTypes: ['shell', 'starfish', 'shell'],
   decorColors: ['#fda4af', '#fdba74', '#f9a8d4', '#fde68a'],

@@ -1,5 +1,5 @@
 // 🌾 Nông trại: chuồng đỏ, tháp chứa, cối xay gió; ruộng rau, rơm, hàng rào, máy cày, bù nhìn, bí ngô.
-import { hash, pickBy, rrect, circle, oval, poly, line, shadow, fillArea, vgrad, sun, cuteFace } from './common.js';
+import { hash, pickBy, rrect, circle, oval, poly, line, shadow, withLanes, fillArea, vgrad, sun, cuteFace } from './common.js';
 import { scatterProps } from './layout.js';
 import { tree, hay, fence, fenceRow, tuft, flower } from './props.js';
 
@@ -115,17 +115,21 @@ function tractor(ctx, p) {
   circle(ctx, x + 72, base - 10, 10, '#374151');
 }
 
+const LANE_STYLE = { edge: '#b08a5a', fill: '#dcc196' };
+
 export default {
   key: 'farm',
   name: 'Nông trại',
   icon: '🌾',
   topBand: 3,
   propShare: 0.3,
+  outfits: ['#3b6fd4', '#b45309'], // màu đồng phục của các bạn thú
+  lanes: 1, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 0.8,
   decorTypes: ['tuft', 'tuft', 'flower'],
   decorColors: ['#ffffff', '#fde047'],
   band,
-  ground,
+  ground: withLanes(ground, LANE_STYLE),
   layout: (rnd, grid) => scatterProps(rnd, grid, SPECS),
   props: { field, hay, fence, pumpkin, scarecrow, tractor, tree },
   decor: { tuft, flower },

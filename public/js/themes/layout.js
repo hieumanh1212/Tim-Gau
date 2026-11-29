@@ -62,6 +62,22 @@ export function scatterProps(rnd, grid, specs) {
   return props;
 }
 
+// Làn uốn lượn (sông / đường mòn / đường phố): tâm làn tại hoành độ x.
+export function laneY(lane, x) {
+  return lane.cy + lane.amp * Math.sin((x / lane.period) * Math.PI * 2 + lane.phase);
+}
+
+// Đánh dấu các ô nằm trên làn là "đã chiếm" (không đặt nhân vật / đồ vật) – không trừ ngân sách đồ vật.
+// cellCenter(c, r) => [x, y] tâm ô trong thế giới.
+export function carveLanes(grid, lanes, cellCenter) {
+  for (let r = 0; r < grid.rows; r++) {
+    for (let c = 0; c < grid.cols; c++) {
+      const [x, y] = cellCenter(c, r);
+      if (lanes.some((lane) => Math.abs(y - laneY(lane, x)) < lane.half)) grid.occ[r * grid.cols + c] = 1;
+    }
+  }
+}
+
 export function freeCells(grid) {
   const cells = [];
   for (let r = 0; r < grid.rows; r++) {

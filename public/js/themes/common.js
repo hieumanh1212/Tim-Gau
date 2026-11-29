@@ -134,6 +134,56 @@ export function sun(ctx, x, y, r) {
   cuteFace(ctx, x, y, r / 18);
 }
 
+// ---------- Làn uốn lượn: sông / đường mòn / đường phố ----------
+function laneCenterY(lane, x) {
+  return lane.cy + lane.amp * Math.sin((x / lane.period) * TAU + lane.phase);
+}
+
+function strokeLane(ctx, scene, lane, width, color, dash = null) {
+  ctx.beginPath();
+  for (let x = -40; x <= scene.width + 40; x += 24) {
+    if (x === -40) ctx.moveTo(x, laneCenterY(lane, x));
+    else ctx.lineTo(x, laneCenterY(lane, x));
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash(dash || []);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// Cầu gỗ bắc ngang làn tại hoành độ x.
+function bridge(ctx, lane, x) {
+  const y = laneCenterY(lane, x);
+  const w = 58;
+  const h = lane.width + 30;
+  shadow(ctx, x, y + h / 2, w * 0.55, 6);
+  rrect(ctx, x - w / 2, y - h / 2, w, h, 6, '#c98a4b');
+  for (let py = y - h / 2 + 9; py < y + h / 2 - 4; py += 10) line(ctx, x - w / 2 + 4, py, x + w / 2 - 4, py, '#9a6a45', 2);
+  for (const sx of [-1, 1]) rrect(ctx, x + sx * (w / 2) - 4, y - h / 2 - 8, 8, h + 14, 4, '#a16207');
+}
+
+// style = { edge, fill, center? (vạch giữa đường), shine? (vệt sáng mặt nước), bridge? }
+export function drawLanes(ctx, scene, style) {
+  for (const lane of scene.lanes || []) {
+    strokeLane(ctx, scene, lane, lane.width + 10, style.edge);
+    strokeLane(ctx, scene, lane, lane.width, style.fill);
+    if (style.center) strokeLane(ctx, scene, lane, 4, style.center, [18, 16]);
+    if (style.shine) strokeLane(ctx, scene, lane, lane.width * 0.4, style.shine); // dải sáng mềm giữa lòng sông
+    if (style.bridge) lane.bridges.forEach((x) => bridge(ctx, lane, x));
+  }
+}
+
+// Gắn phần vẽ làn vào hàm vẽ nền của một bối cảnh.
+export function withLanes(ground, style) {
+  return (ctx, scene, area) => {
+    ground(ctx, scene, area);
+    drawLanes(ctx, scene, style);
+  };
+}
+
 export function bunting(ctx, x0, x1, y, colors) {
   line(ctx, x0, y, x1, y, '#6b7280', 2);
   for (let x = x0, i = 0; x < x1 - 30; x += 36, i++) {

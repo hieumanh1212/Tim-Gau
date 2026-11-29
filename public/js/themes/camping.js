@@ -1,7 +1,7 @@
 // 🏕️ Cắm trại: hoàng hôn trên núi & hồ; lều, lửa trại, khúc gỗ, cây thông, ba lô, nấm.
-import { hash, pickBy, rrect, circle, oval, poly, line, shadow, fillArea, vgrad, cuteFace } from './common.js';
+import { hash, pickBy, rrect, circle, oval, poly, line, shadow, withLanes, fillArea, vgrad, cuteFace } from './common.js';
 import { scatterProps } from './layout.js';
-import { pine, rock, tuft, pebble, PAIRS } from './props.js';
+import { pine, rock, birdhouse, tuft, pebble, PAIRS } from './props.js';
 
 const SPECS = [
   { type: 'tent', w: 2, h: 2, weight: 4 },
@@ -11,6 +11,7 @@ const SPECS = [
   { type: 'backpack', w: 1, h: 1, weight: 2 },
   { type: 'mushroom', w: 1, h: 1, weight: 3 },
   { type: 'rock', w: 1, h: 1, weight: 2 },
+  { type: 'birdhouse', w: 1, h: 1, weight: 2 },
 ];
 
 function band(ctx, scene) {
@@ -87,18 +88,22 @@ function mushroom(ctx, p) {
   cuteFace(ctx, cx, base - 12, 0.45);
 }
 
+const LANE_STYLE = { edge: '#5f9ccf', fill: '#9fd0ef', shine: '#c4e3f6', bridge: true };
+
 export default {
   key: 'camping',
   name: 'Cắm trại',
   icon: '🏕️',
   topBand: 3,
   propShare: 0.3,
+  outfits: ['#dc2626', '#2f855a'], // màu đồng phục của các bạn thú
+  lanes: 1, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 0.7,
   decorTypes: ['tuft', 'pebble'],
   decorColors: ['#a8a29e', '#78716c'],
   band,
-  ground,
+  ground: withLanes(ground, LANE_STYLE),
   layout: (rnd, grid) => scatterProps(rnd, grid, SPECS),
-  props: { tent, pine, campfire, log, backpack, mushroom, rock },
+  props: { tent, pine, campfire, log, backpack, mushroom, rock, birdhouse },
   decor: { tuft, pebble },
 };

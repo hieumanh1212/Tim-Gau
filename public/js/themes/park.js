@@ -1,6 +1,5 @@
 // 🌳 Công viên: bầu trời + đồi, bãi cỏ có đường mòn, cây, bụi hoa, ghế, đèn, hồ, đài phun nước.
-import { mulberry32 } from '../rng.js';
-import { hash, circle, oval, rrect, shadow, fillArea, vgrad, cloud, sun } from './common.js';
+import { hash, circle, oval, rrect, shadow, withLanes, fillArea, vgrad, cloud, sun } from './common.js';
 import { scatterProps } from './layout.js';
 import { tree, bush, bench, lamp, flowerpot, tuft, flower, BLOOM } from './props.js';
 
@@ -24,29 +23,9 @@ function band(ctx, scene) {
   for (let x = 10; x < w; x += 44) circle(ctx, x, top - 12 - hash(x, 5) * 14, 22, '#5fa851', false);
 }
 
-// Hai con đường mòn uốn lượn ngang bản đồ (cố định theo seed).
-function paths(ctx, scene) {
-  const rnd = mulberry32(scene.seed + 101);
-  const span = scene.height - scene.top;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 2; i++) {
-    const y0 = scene.top + span * (0.2 + i * 0.5 + rnd() * 0.15);
-    const y1 = scene.top + span * (0.2 + i * 0.5 + rnd() * 0.2);
-    ctx.beginPath();
-    ctx.moveTo(-50, y0);
-    ctx.bezierCurveTo(scene.width * 0.33, y0 - span * 0.2, scene.width * 0.66, y1 + span * 0.2, scene.width + 50, y1);
-    ctx.strokeStyle = '#d9c08a';
-    ctx.lineWidth = 78;
-    ctx.stroke();
-    ctx.strokeStyle = '#efdcae';
-    ctx.lineWidth = 66;
-    ctx.stroke();
-  }
-}
-
+// Đường mòn uốn lượn được vẽ bởi withLanes (làn khoét giữa bản đồ, không có nhân vật đứng trên).
 function ground(ctx, scene, area) {
   fillArea(ctx, area, '#a8d88a');
-  paths(ctx, scene);
 }
 
 function fountain(ctx, p) {
@@ -91,17 +70,21 @@ function flowerbed(ctx, p) {
   }
 }
 
+const LANE_STYLE = { edge: '#d9c08a', fill: '#efdcae' };
+
 export default {
   key: 'park',
   name: 'Công viên',
   icon: '🌳',
   topBand: 2,
   propShare: 0.3,
+  outfits: ['#4f9d69', '#e9a23b'], // màu đồng phục của các bạn thú
+  lanes: 1, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 1,
   decorTypes: ['tuft', 'tuft', 'flower'],
   decorColors: ['#ffffff', '#fde047', '#f9a8d4', '#c4b5fd', '#fca5a5'],
   band,
-  ground,
+  ground: withLanes(ground, LANE_STYLE),
   layout: (rnd, grid) => scatterProps(rnd, grid, SPECS),
   props: { tree, bush, bench, lamp, flowerpot, fountain, pond, flowerbed },
   decor: { tuft, flower },

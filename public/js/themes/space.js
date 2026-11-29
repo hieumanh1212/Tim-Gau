@@ -116,6 +116,8 @@ export default {
   icon: '🚀',
   topBand: 3,
   propShare: 0.28,
+  outfits: ['#e5e7eb', '#f97316'], // màu đồng phục của các bạn thú
+  lanes: 0, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 0.5,
   decorTypes: ['crater'],
   decorColors: ['#b4b4bb'],

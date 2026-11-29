@@ -1,5 +1,5 @@
 // 🎡 Khu vui chơi: vòng quay, lều xiếc, cờ dây phía trên; ngựa gỗ, quầy vé, bóng bay, xe kem, bắp rang.
-import { hash, pickBy, rrect, circle, oval, poly, line, shadow, text, fillArea, vgrad, stripedFan, bunting } from './common.js';
+import { hash, pickBy, rrect, circle, oval, poly, line, shadow, text, withLanes, fillArea, vgrad, stripedFan, bunting } from './common.js';
 import { scatterProps } from './layout.js';
 import { foodcart, lamp, confetti, PAIRS } from './props.js';
 
@@ -109,17 +109,21 @@ function popcorn(ctx, p) {
   }
 }
 
+const LANE_STYLE = { edge: '#f4a7bd', fill: '#ffe0ea' };
+
 export default {
   key: 'fun',
   name: 'Khu vui chơi',
   icon: '🎡',
   topBand: 4,
   propShare: 0.28,
+  outfits: ['#ec4899', '#8b5cf6', '#f59e0b'], // màu đồng phục của các bạn thú
+  lanes: 1, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 0.6,
   decorTypes: ['confetti'],
   decorColors: PARTY,
   band,
-  ground,
+  ground: withLanes(ground, LANE_STYLE),
   layout: (rnd, grid) => scatterProps(rnd, grid, SPECS),
   props: { carousel, booth, balloons, popcorn, foodcart, lamp },
   decor: { confetti },

@@ -1,5 +1,5 @@
 // 🏙️ Phố đi bộ: dãy nhà & cửa hàng phía trên, vỉa hè lát gạch, đèn đường, ghế, chậu cây, xe bán hàng, thùng rác.
-import { hash, pickBy, rrect, line, shadow, text, fillArea, vgrad, eachTile } from './common.js';
+import { hash, pickBy, rrect, line, shadow, text, withLanes, fillArea, vgrad, eachTile } from './common.js';
 import { scatterProps } from './layout.js';
 import { lamp, bench, planter, flowerpot, foodcart, leaf, PAIRS } from './props.js';
 
@@ -64,17 +64,21 @@ function bin(ctx, p) {
   line(ctx, cx + 4, base - 28, cx + 4, base - 8, '#15803d', 2);
 }
 
+const LANE_STYLE = { edge: '#6b7280', fill: '#a1a1aa', center: '#f8fafc' };
+
 export default {
   key: 'city',
   name: 'Phố đi bộ',
   icon: '🏙️',
   topBand: 3,
   propShare: 0.26,
+  outfits: ['#6366f1', '#f59e0b'], // màu đồng phục của các bạn thú
+  lanes: 1, // số làn uốn lượn (sông / đường) khoét giữa bản đồ
   decorDensity: 0.25,
   decorTypes: ['leaf'],
   decorColors: ['#86c06c', '#e9a23b', '#d97706'],
   band,
-  ground,
+  ground: withLanes(ground, LANE_STYLE),
   layout: (rnd, grid) => scatterProps(rnd, grid, SPECS),
   props: { lamp, bench, planter, flowerpot, foodcart, bin },
   decor: { leaf },
