@@ -41,7 +41,8 @@ Bỏ ảnh (ảnh thật, ảnh nhóm… bất kỳ) vào `tim-gau/secret/` rồ
 
 - Thi thoảng sẽ có lượt đặc biệt "Tìm síc-rịt" với màn mở đầu riêng: ngoài Bubu & Dudu còn có 1 ảnh trong `secret/`,
   hiện thành tấm polaroid nhỏ lẫn trong đám đông. Ai tìm ra được **+3 điểm**; ván chỉ kết thúc khi tìm đủ cả 3.
-- Chơi online: từ ván 2, ~35% mỗi ván, mỗi trận 5 ván luôn có ít nhất 1 lượt. Chơi một mình: ~25% mỗi ván (kỷ lục tính riêng).
+- Chơi online: mỗi trận 5 ván có **đúng 1 lượt**, rơi ngẫu nhiên vào ván 2, 3, 4 hoặc 5 (ván 1 không bao giờ có).
+  Chơi một mình: ~25% mỗi ván (kỷ lục tính riêng).
 - Thư mục `secret/` trống thì không có lượt síc-rịt.
 - ⚠️ Repo GitHub và trang GitHub Pages đều công khai: ảnh trong `secret/` ai có link cũng xem được.
 

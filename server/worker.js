@@ -6,8 +6,9 @@ const MAX_PLAYERS = 2;
 const MAX_ROUNDS = 5;
 const NEXT_ROUND_DELAY = 10000; // thẻ kết quả hiện tối đa 10 giây (cả 2 bấm "Ván tiếp theo" thì sang ngay)
 const LEVELS = new Set(['easy', 'medium', 'hard']);
-// Lượt "Tìm síc-rịt": thêm ảnh bí mật, ai tìm ra được +3 điểm. Từ ván 2, ~35%/ván, mỗi trận có ít nhất 1 lượt.
-const SECRET_RATE = 0.35;
+// Lượt "Tìm síc-rịt": thêm ảnh bí mật, ai tìm ra được +3 điểm.
+// Mỗi trận có đúng 1 lượt, rơi ngẫu nhiên vào ván 2..5 (ván 1 không bao giờ có).
+const SECRET_FIRST_ROUND = 2;
 const POINTS = { bubu: 1, dudu: 1, secret: 3 };
 const ROOM_PATH = /^\/room\/([A-Za-z0-9]{4,8})$/;
 const THEME_KEY = /^[a-z]{1,16}$/; // tên bối cảnh do client định nghĩa; 'random' => client tự chọn theo seed
@@ -43,6 +44,9 @@ function parse(raw) {
     return null;
   }
 }
+
+// Ván ngẫu nhiên trong khoảng SECRET_FIRST_ROUND..MAX_ROUNDS (ván 2, 3, 4 hoặc 5).
+const pickSecretRound = () => SECRET_FIRST_ROUND + Math.floor(Math.random() * (MAX_ROUNDS - SECRET_FIRST_ROUND + 1));
 
 const cleanName = (name) => String(name ?? '').trim().slice(0, 16) || 'Gấu con';
 
@@ -142,21 +146,14 @@ export class Room extends DurableObject {
     this.game = {
       level: LEVELS.has(level) ? level : 'easy',
       theme: THEME_KEY.test(String(theme)) ? theme : 'random',
-      secretOk: secret === true, // chủ phòng báo có ảnh trong thư mục secret
-      secretsPlayed: 0,
+      // Chủ phòng có ảnh trong thư mục secret => chọn trước 1 ván (2..5) làm lượt síc-rịt; không có => 0 (không có lượt nào).
+      secretRound: secret === true ? pickSecretRound() : 0,
       round: 0,
       claimed: {},
       waiting: false,
       readyIds: new Set(),
     };
     this.nextRound();
-  }
-
-  // Có phải lượt "Tìm síc-rịt" không: từ ván 2, ngẫu nhiên; ván cuối mà chưa có lượt nào thì bắt buộc có.
-  rollSecret(game) {
-    if (!game.secretOk || game.round < 2) return false;
-    if (game.round === MAX_ROUNDS && game.secretsPlayed === 0) return true;
-    return Math.random() < SECRET_RATE;
   }
 
   roundMessage() {
@@ -173,9 +170,8 @@ export class Room extends DurableObject {
     game.waiting = false;
     game.readyIds.clear();
     game.seed = Math.floor(Math.random() * 2 ** 31); // lưu lại để gửi cho người chơi kết nối lại giữa ván
-    game.secret = this.rollSecret(game);
+    game.secret = game.round === game.secretRound;
     game.targets = game.secret ? ['bubu', 'dudu', 'secret'] : ['bubu', 'dudu'];
-    if (game.secret) game.secretsPlayed += 1;
     this.broadcast(this.roundMessage());
   }
 
