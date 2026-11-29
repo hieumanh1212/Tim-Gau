@@ -1,6 +1,6 @@
 # 🐻 Tìm Bubu & Dudu
 
-Game tìm hình: giữa 500 / 1000 / 3000 bạn thú, hãy chạm đúng **Bubu (gấu trắng)** và **Dudu (gấu nâu)**.
+Game tìm hình: giữa 100 / 200 / 300 bạn thú, hãy chạm đúng **Bubu (gấu trắng)** và **Dudu (gấu nâu)**.
 Gấu đội mũ, đeo nơ, đeo kính, quàng khăn, gấu khác màu, mèo/thỏ/chó cùng màu… đều là **đồ giả**.
 
 - **Chơi một mình**: tính giờ, lưu kỷ lục theo từng mức, có nút gợi ý 💡 (+10 giây).

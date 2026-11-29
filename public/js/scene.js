@@ -6,9 +6,9 @@ import { THEMES, resolveTheme } from './themes/index.js';
 import { makeGrid, freeCells } from './themes/layout.js';
 
 export const LEVELS = {
-  easy: { count: 500, tricky: 0.25, label: 'Dễ' },
-  medium: { count: 1000, tricky: 0.45, label: 'Vừa' },
-  hard: { count: 3000, tricky: 0.65, label: 'Khó' },
+  easy: { count: 100, tricky: 0.25, label: 'Dễ' },
+  medium: { count: 200, tricky: 0.45, label: 'Vừa' },
+  hard: { count: 300, tricky: 0.65, label: 'Khó' },
 };
 
 const CELL_W = 62;
