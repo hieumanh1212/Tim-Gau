@@ -5,4 +5,5 @@ node_modules/
 # Sinh tự động bởi scripts/gen-manifest.mjs (ảnh gốc nằm ở bubu/ và dudu/)
 public/assets/bubu/
 public/assets/dudu/
+public/assets/secret/
 public/assets/manifest.json

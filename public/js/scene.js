@@ -1,6 +1,6 @@
 // Sinh bức hình từ seed + mức độ + bối cảnh. Cùng input => cùng kết quả trên mọi máy.
 import { mulberry32, pick, range, shuffle } from './rng.js';
-import { TARGET_SPECS, DEFAULT_OUTFITS, makeDecoy, hitLocal, randomMood } from './characters.js';
+import { TARGET_SPECS, SECRET_SPEC, DEFAULT_OUTFITS, makeDecoy, hitLocal, photoHit, randomMood } from './characters.js';
 import { spriteHit } from './sprites.js';
 import { THEMES, resolveTheme } from './themes/index.js';
 import { makeGrid, freeCells, carveLanes, laneY } from './themes/layout.js';
@@ -23,7 +23,8 @@ const LANE_DRAW = 1.0; // bề rộng vẽ làn (theo chiều cao ô)
 
 // Hai luồng ngẫu nhiên tách biệt: "layout" (vị trí, đồ vật) và "looks" (ngoại hình / ảnh).
 // Nhờ vậy vị trí Bubu/Dudu luôn giống nhau trên 2 máy kể cả khi số ảnh tải được khác nhau.
-export function buildScene(seed, levelKey, sprites = NO_SPRITES, themeKey = 'random', shape = 'portrait') {
+// secret = true => lượt "Tìm síc-rịt": thêm 1 tấm ảnh bí mật (nếu có ảnh trong thư mục secret).
+export function buildScene(seed, levelKey, sprites = NO_SPRITES, themeKey = 'random', shape = 'portrait', secret = false) {
   const level = LEVELS[levelKey] ? levelKey : 'easy';
   const cfg = LEVELS[level];
   const theme = THEMES[resolveTheme(themeKey, seed)];
@@ -34,10 +35,12 @@ export function buildScene(seed, levelKey, sprites = NO_SPRITES, themeKey = 'ran
   const { grid, lanes, width, height } = planGrid(cfg, theme, laneSpecs(layout, theme), top, shape);
   const props = theme.layout(layout, grid).map((p) => propRect(p, top));
 
+  const photo = secret ? pickSprite(looks, sprites.secret || []) : null;
+  const targets = photo ? ['bubu', 'dudu', 'secret'] : ['bubu', 'dudu'];
   const cells = shuffle(layout, freeCells(grid)).slice(0, cfg.count);
   const outfits = theme.outfits || DEFAULT_OUTFITS;
   const chars = cells
-    .map((cell, i) => ({ ...place(layout, cell, top), ...specFor(i, looks, cfg, sprites, outfits) }))
+    .map((cell, i) => ({ ...place(layout, cell, top), ...specFor(i, looks, cfg, sprites, outfits, photo) }))
     .sort((a, b) => a.y - b.y);
   const layers = [...chars, ...props].sort((a, b) => baseOf(a) - baseOf(b));
 
@@ -45,7 +48,7 @@ export function buildScene(seed, levelKey, sprites = NO_SPRITES, themeKey = 'ran
   const decor = makeDecor(layout, theme, width, height, top).filter(
     (d) => !lanes.some((lane) => Math.abs(d.y - laneY(lane, d.x)) < lane.width / 2 + 8),
   );
-  return { seed, level, theme: theme.key, width, height, top, chars, layers, decor, lanes };
+  return { seed, level, theme: theme.key, width, height, top, chars, layers, decor, lanes, targets, secret: Boolean(photo) };
 }
 
 // Chọn kích thước lưới sao cho sau khi khoét làn (sông/đường) vẫn đủ chỗ cho nhân vật + đồ vật.
@@ -94,9 +97,10 @@ function laneWorld(spec, width, height, top) {
   };
 }
 
-function specFor(i, rnd, cfg, sprites, outfits) {
+function specFor(i, rnd, cfg, sprites, outfits, photo) {
   if (i === 0) return targetSpec('bubu', rnd, sprites);
   if (i === 1) return targetSpec('dudu', rnd, sprites);
+  if (i === 2 && photo) return { ...SECRET_SPEC, photo };
   return makeDecoy(rnd, rnd() < cfg.tricky, outfits);
 }
 
@@ -190,5 +194,7 @@ export function findTargetNear(scene, x, y, radius) {
 }
 
 function hitChar(c, lx, ly) {
-  return c.sprite ? spriteHit(c.sprite, lx, ly) : hitLocal(lx, ly);
+  if (c.photo) return photoHit(lx, ly);
+  if (c.sprite) return spriteHit(c.sprite, lx, ly);
+  return hitLocal(lx, ly);
 }

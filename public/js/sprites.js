@@ -8,7 +8,7 @@ const BG_TOLERANCE = 60;
 const MIN_CLEAR_BORDER = 0.85; // ít nhất 85% mép ảnh phải xoá được nền thì mới dùng ảnh
 const INNER_RING = 0.06; // vòng kiểm tra thứ 2: lùi vào 6% kích thước ảnh
 const MIN_CLEAR_INNER = 0.45; // ...và ít nhất 45% vòng đó phải trong suốt (nhân vật có thể chạm vòng này)
-const EMPTY = { bubu: [], dudu: [] };
+const EMPTY = { bubu: [], dudu: [], secret: [] };
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -170,13 +170,33 @@ async function loadGroup(base, folder, files) {
   return sprites;
 }
 
+// Ảnh "síc-rịt" (ảnh thật của bạn bè): giữ nguyên ảnh, chỉ thu nhỏ – sẽ được đóng khung polaroid khi vẽ.
+const PHOTO_SIDE = 260;
+
+async function loadPhoto(url, id) {
+  const img = await loadImage(url);
+  if (!img) return null;
+  const k = Math.min(1, PHOTO_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * k));
+  const h = Math.max(1, Math.round(img.naturalHeight * k));
+  const canvas = makeCanvas(w, h);
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, w, h);
+  return { id, canvas, w, h };
+}
+
+async function loadPhotos(base, files) {
+  const list = Array.isArray(files) ? files : [];
+  return Promise.all(list.map((f, i) => loadPhoto(`${base}/secret/${encodeURIComponent(f)}`, `secret-${i}`)));
+}
+
 export async function loadSprites(base = 'assets') {
   const manifest = await fetchManifest(`${base}/manifest.json`);
-  const [bubu, dudu] = await Promise.all([
+  const [bubu, dudu, secret] = await Promise.all([
     loadGroup(base, 'bubu', manifest.bubu),
     loadGroup(base, 'dudu', manifest.dudu),
+    loadPhotos(base, manifest.secret),
   ]);
-  return { bubu, dudu };
+  return { bubu, dudu, secret };
 }
 
 // Khung vẽ ảnh trong toạ độ cục bộ nhân vật (rộng tối đa 0.85, cao tối đa 0.95, chạm đất ở y = 0.48).

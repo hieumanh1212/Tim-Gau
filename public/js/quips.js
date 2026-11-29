@@ -78,6 +78,17 @@ const GAME_LOSE = {
   texts: ['Làm ván nữa gỡ lại nha, bạn làm được mà! 💪💕', 'Bubu Dudu nói: "Lần sau tụi tớ trốn gần bạn hơn!" 🐻'],
 };
 
+// ---------- Lượt "Tìm síc-rịt" ----------
+export const SECRET_FOUND_LINES = ['Bị phát hiện rồi! 🤫', 'Ối, lộ mặt rồi! 📸', 'Síc-rịt bị lộ! 🙈', 'Ầy, sao biết tụi tớ ở đây? 😳'];
+const ROUND_SECRET_ME = {
+  titles: ['Bạn tìm ra síc-rịt! 🤫 +3', 'Mắt thần soi ra síc-rịt! 📸✨'],
+  texts: ['Ảnh bí mật đã bị bạn tóm được, +3 điểm nè~ 🎉', '{opp} ơi, síc-rịt về tay bạn ấy rồi! 😝'],
+};
+const ROUND_SECRET_OPP = {
+  titles: ['{opp} tìm ra síc-rịt! 🤫', 'Síc-rịt về tay {opp} rồi! 📸'],
+  texts: ['{opp} được +3 điểm từ ảnh bí mật… Gỡ lại nha! 🥺', 'Lần sau soi kỹ mấy tấm ảnh nha~ 🔍'],
+};
+
 const fill = (str, vars) => str.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 
 function pickLine(pool, vars) {
@@ -86,6 +97,7 @@ function pickLine(pool, vars) {
 
 // found = { bubu: 'me'|'opp', dudu: 'me'|'opp' }
 export function roundSummary(found, opp) {
+  if (found.secret) return pickLine(found.secret === 'me' ? ROUND_SECRET_ME : ROUND_SECRET_OPP, { opp });
   if (found.bubu !== found.dudu) return pickLine(ROUND_SPLIT, { opp });
   return pickLine(found.bubu === 'me' ? ROUND_SWEEP_ME : ROUND_SWEEP_OPP, { opp });
 }

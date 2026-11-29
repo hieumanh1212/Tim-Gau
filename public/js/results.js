@@ -1,7 +1,7 @@
 // Phần hình minh hoạ trong bảng kết quả: ảnh Bubu/Dudu của ván + ai tìm ra, hoặc bảng điểm cuối trận.
 import { drawPortrait } from './render.js';
 
-const NAMES = { bubu: 'Bubu', dudu: 'Dudu' };
+const NAMES = { bubu: 'Bubu', dudu: 'Dudu', secret: 'Síc-rịt' };
 
 function el(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -12,7 +12,7 @@ function el(tag, className = '', text = '') {
 
 // who: 'me' (viền xanh) | 'opp' (viền cam); finder: tên hiện trên nhãn (bỏ trống khi chơi một mình).
 function targetTile(spec, target, who, finder) {
-  const tile = el('div', `res-tile ${who || ''}`);
+  const tile = el('div', `res-tile ${who || ''} ${target === 'secret' ? 'secret' : ''}`);
   const cv = el('canvas');
   cv.width = 192;
   cv.height = 192;
@@ -22,10 +22,11 @@ function targetTile(spec, target, who, finder) {
   return tile;
 }
 
-// specs = { bubu, dudu } (nhân vật của ván), found = { bubu: 'me'|'opp', ... }, names = { me, opp } hoặc null.
-export function targetsArt(specs, found, names = null) {
-  const row = el('div', 'res-row');
-  for (const t of ['bubu', 'dudu']) row.append(targetTile(specs[t], t, found[t], names?.[found[t]]));
+// specs = { bubu, dudu, secret? } (nhân vật của ván), found = { bubu: 'me'|'opp', ... },
+// names = { me, opp } hoặc null, targets = danh sách cần hiện (lượt síc-rịt có thêm 'secret').
+export function targetsArt(specs, found, names = null, targets = ['bubu', 'dudu']) {
+  const row = el('div', `res-row ${targets.length > 2 ? 'three' : ''}`);
+  for (const t of targets) row.append(targetTile(specs[t], t, found[t], names?.[found[t]]));
   return row;
 }
 
@@ -48,9 +49,10 @@ export function scoreArt(ranked, myId) {
   return row;
 }
 
-// Thêm dòng "Ván sau sắp bắt đầu..." (dấu chấm nhảy) bên dưới.
+// Thêm dòng chú thích bên dưới (VD đếm ngược "Ván sau bắt đầu sau 8 giây"); trả về { box, footer }.
 export function withFooter(node, text) {
   const box = el('div');
-  box.append(node, el('p', 'res-next', text));
-  return box;
+  const footer = el('p', 'res-next', text);
+  box.append(node, footer);
+  return { box, footer };
 }

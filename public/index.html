@@ -85,6 +85,7 @@
       <div class="targets">
         <div class="tcard" data-target="bubu"><canvas class="portrait" data-target="bubu" width="80" height="80"></canvas><span>Bubu</span></div>
         <div class="tcard" data-target="dudu"><canvas class="portrait" data-target="dudu" width="80" height="80"></canvas><span>Dudu</span></div>
+        <div class="tcard secret" data-target="secret" hidden><canvas width="80" height="80"></canvas><span>+3</span></div>
       </div>
       <div id="hud-scores"></div>
       <div id="hud-info"><span id="hud-time">00:00</span><span id="hud-round"></span></div>
@@ -99,6 +100,17 @@
   </section>
 
   <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Màn mở đầu lượt "Tìm síc-rịt" -->
+  <div id="secret-intro" class="secret-intro" hidden>
+    <div class="si-stars"></div>
+    <div class="si-card">
+      <div class="si-eyebrow">✨ Lượt đặc biệt ✨</div>
+      <div class="si-title">🤫 TÌM SÍC-RỊT!</div>
+      <canvas id="si-photo" width="240" height="240"></canvas>
+      <div class="si-text">Ai tìm ra ảnh bí mật được <b>+3 điểm</b>!</div>
+    </div>
+  </div>
 
   <div id="modal" class="modal hidden">
     <div class="card">

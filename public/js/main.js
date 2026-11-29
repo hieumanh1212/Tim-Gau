@@ -1,7 +1,7 @@
 import { buildScene, hitTest, findTargetNear, LEVELS } from './scene.js';
 import { TARGET_SPECS } from './characters.js';
 import { drawScene, createSceneCache, drawRing, drawCross, drawHint, drawPortrait, markerOf, drawBubble, drawConfetti } from './render.js';
-import { randomOf, missLine, EMPTY_LINES, FOUND_LINES, OPP_FOUND_LINES, START_LINES, WIN_TITLES, PARTY, roundSummary, gameOverSummary } from './quips.js';
+import { randomOf, missLine, EMPTY_LINES, FOUND_LINES, OPP_FOUND_LINES, START_LINES, WIN_TITLES, PARTY, roundSummary, gameOverSummary, SECRET_FOUND_LINES } from './quips.js';
 import { targetsArt, scoreArt, withFooter } from './results.js';
 import { Viewport } from './view.js';
 import { Net } from './net.js';
@@ -12,7 +12,9 @@ import { THEMES } from './themes/index.js';
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 
-const NAMES = { bubu: 'Bubu', dudu: 'Dudu' };
+const NAMES = { bubu: 'Bubu', dudu: 'Dudu', secret: 'ảnh síc-rịt' };
+const SECRET_SOLO_RATE = 0.25; // chơi một mình: ~1/4 số ván là lượt "Tìm síc-rịt"
+const SECRET_INTRO_MS = 2800;
 const COLORS = { me: '#16a34a', opp: '#f97316' };
 const HINT_PENALTY = 10000;
 const MISS_LOCK = 800;
@@ -43,7 +45,7 @@ const state = {
   round: 0,
   totalRounds: 0,
   sceneReady: Promise.resolve(false),
-  sprites: { bubu: [], dudu: [] },
+  sprites: { bubu: [], dudu: [], secret: [] },
 };
 
 const view = new Viewport($('#board'), drawBoard, onTap);
@@ -95,7 +97,10 @@ function playerName() {
   return name;
 }
 
-const allFound = () => Boolean(state.found.bubu && state.found.dudu);
+// Danh sách cần tìm của ván: Bubu, Dudu (+ ảnh síc-rịt ở lượt đặc biệt).
+const roundTargets = () => state.scene?.targets || ['bubu', 'dudu'];
+const allFound = () => roundTargets().every((t) => state.found[t]);
+const hasSecrets = () => state.sprites.secret.some(Boolean);
 const findTarget = (t) => state.scene.chars.find((c) => c.target === t);
 const isHost = () => state.hostId === state.myId;
 
@@ -114,13 +119,14 @@ function toast(text, ms = 1600) {
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
+// action.keep = true => bấm nút không đóng bảng (VD "Ván tiếp theo": chờ người kia cùng bấm).
 function makeAction(action) {
   const btn = document.createElement('button');
   btn.textContent = action.label;
   if (action.primary) btn.className = 'primary';
   btn.addEventListener('click', () => {
-    hideModal();
-    action.fn?.();
+    if (!action.keep) hideModal();
+    action.fn?.(btn);
   });
   return btn;
 }
@@ -135,7 +141,11 @@ function showModal(title, text, actions, art = null) {
   $('#modal').classList.remove('hidden');
 }
 
+let modalTimer = null; // đồng hồ đếm ngược trên thẻ kết quả
+
 function hideModal() {
+  clearInterval(modalTimer);
+  modalTimer = null;
   $('#modal').classList.add('hidden');
 }
 
@@ -209,8 +219,13 @@ function drawMenuPortraits() {
 }
 
 // Thẻ trên HUD hiển thị đúng ảnh Bubu/Dudu của ván hiện tại.
+// Thẻ ảnh síc-rịt chỉ hiện ở lượt đặc biệt.
 function drawRoundPortraits() {
-  $$('.tcard canvas').forEach((cv) => drawPortrait(cv, findTarget(cv.dataset.target)));
+  $$('.tcard').forEach((card) => {
+    const target = findTarget(card.dataset.target);
+    card.hidden = !target;
+    if (target) drawPortrait(card.querySelector('canvas'), target);
+  });
 }
 
 function updateTargetCards() {
@@ -218,6 +233,23 @@ function updateTargetCards() {
     const who = state.found[el.dataset.target];
     el.classList.toggle('found-me', who === 'me');
     el.classList.toggle('found-opp', who === 'opp');
+  });
+}
+
+// Màn mở đầu lượt "Tìm síc-rịt": nền tím đêm, sao xoay, tiêu đề vàng nảy lên, tấm ảnh bí mật xoay vào.
+function playSecretIntro() {
+  const el = $('#secret-intro');
+  drawPortrait($('#si-photo'), findTarget('secret'));
+  el.hidden = false;
+  el.classList.remove('play');
+  void el.offsetWidth; // khởi động lại hiệu ứng CSS
+  el.classList.add('play');
+  navigator.vibrate?.([60, 40, 60, 40, 140]);
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      el.hidden = true;
+      resolve();
+    }, SECRET_INTRO_MS);
   });
 }
 
@@ -345,12 +377,17 @@ function onCorrect(target) {
   if (allFound()) finishSolo();
 }
 
+function foundLine(target, who) {
+  if (target === 'secret') return randomOf(SECRET_FOUND_LINES);
+  return who === 'me' ? randomOf(FOUND_LINES) : randomOf(OPP_FOUND_LINES);
+}
+
 function markFound(target, who) {
+  const line = foundLine(target, who);
   state.found[target] = who;
   const c = findTarget(target);
   const m = markerOf(c);
   const now = Date.now();
-  const line = who === 'me' ? randomOf(FOUND_LINES) : randomOf(OPP_FOUND_LINES);
   state.effects.push(
     { type: 'ring', x: m.x, y: m.y, r: ringRadius(m.r), color: COLORS[who], t0: now, dur: 700 },
     confettiEffect(m.x, m.y, now),
@@ -374,7 +411,8 @@ function releaseCache() {
 
 // ---------- Chơi một mình ----------
 // Trả về false nếu người chơi đã thoát trong lúc đang chuẩn bị bản đồ.
-async function startScene(seed, level, theme, shape) {
+// secret = true => lượt "Tìm síc-rịt" (có màn mở đầu đặc biệt; đồng hồ chạy sau khi màn mở đầu xong).
+async function startScene(seed, level, theme, shape, secret = false) {
   const token = ++sceneToken;
   toast('🐻 Đang chuẩn bị bản đồ…', 4000);
   await spritesReady;
@@ -382,20 +420,22 @@ async function startScene(seed, level, theme, shape) {
   await nextFrame(); // cho thông báo kịp hiện ra trước khi vẽ bản đồ (máy yếu mất 1-2 giây)
   if (token !== sceneToken || state.screen !== 'game') return false;
   releaseCache();
-  state.scene = buildScene(seed, level, state.sprites, theme, shape);
+  state.scene = buildScene(seed, level, state.sprites, theme, shape, secret);
   state.cache = createSceneCache(state.scene, () => view.requestDraw());
   drawRoundPortraits();
-  state.found = { bubu: null, dudu: null };
+  state.found = Object.fromEntries(state.scene.targets.map((t) => [t, null]));
   state.pending.clear();
   state.effects = [];
   state.hint = null;
   state.lockUntil = 0;
   state.penalty = 0;
   state.endTime = 0;
-  state.startTime = Date.now();
   view.setWorld(state.scene.width, state.scene.height);
   updateTargetCards();
   updateHud();
+  if (state.scene.secret) await playSecretIntro();
+  if (token !== sceneToken) return false;
+  state.startTime = Date.now();
   startTimer();
   return true;
 }
@@ -403,7 +443,8 @@ async function startScene(seed, level, theme, shape) {
 async function startSolo() {
   state.mode = 'solo';
   showScreen('game');
-  if (!(await startScene(randomSeed(), state.level, state.theme, deviceShape()))) return;
+  const secret = hasSecrets() && Math.random() < SECRET_SOLO_RATE;
+  if (!(await startScene(randomSeed(), state.level, state.theme, deviceShape(), secret))) return;
   toast(`${themeLabel()} – ${randomOf(START_LINES)}`, 2200);
   maybeShowTouchTip();
 }
@@ -422,7 +463,7 @@ function finishSolo() {
   stopTimer();
   updateTime();
   const ms = elapsed();
-  const key = `tg-best-${state.level}`;
+  const key = `tg-best-${state.level}${state.scene.secret ? '-secret' : ''}`; // lượt síc-rịt có kỷ lục riêng
   const best = Number(load(key, 0));
   const isBest = !best || ms < best;
   if (isBest) save(key, String(ms));
@@ -431,15 +472,15 @@ function finishSolo() {
     { label: 'Chơi lại', primary: true, fn: startSolo },
     { label: 'Về menu', fn: goMenu },
   ];
-  const art = targetsArt(roundSpecs(), state.found);
+  const art = targetsArt(roundSpecs(), state.found, null, roundTargets());
   setTimeout(() => showModal(randomOf(WIN_TITLES), `Thời gian: ${fmtTime(ms)}\n${record}`, actions, art), 1200);
 }
 
-const roundSpecs = () => ({ bubu: findTarget('bubu'), dudu: findTarget('dudu') });
+const roundSpecs = () => Object.fromEntries(roundTargets().map((t) => [t, findTarget(t)]));
 
 function useHint() {
   if (state.mode !== 'solo' || !state.scene || allFound()) return;
-  const c = findTarget(state.found.bubu ? 'dudu' : 'bubu');
+  const c = findTarget(roundTargets().find((t) => !state.found[t]));
   const r = Math.min(state.scene.width, state.scene.height) * 0.15;
   const angle = Math.random() * Math.PI * 2;
   const dist = Math.random() * r * 0.6;
@@ -475,6 +516,7 @@ const NET_HANDLERS = {
   gameOver: onGameOver,
   aborted: onAborted,
   error: onServerError,
+  ready: onReady,
   peerAway: () => toast('💤 Đối thủ mất kết nối, chờ bạn ấy quay lại nhé…', 3000),
   peerBack: () => toast('🎉 Đối thủ đã quay lại!'),
 };
@@ -612,8 +654,9 @@ async function copyInvite(link) {
   }
 }
 
+// secret: báo server máy chủ phòng có ảnh síc-rịt (không có thì server không tạo lượt síc-rịt).
 function startOnline() {
-  state.net?.send({ t: 'start', level: state.level, theme: state.theme });
+  state.net?.send({ t: 'start', level: state.level, theme: state.theme, secret: hasSecrets() });
 }
 
 function claimOnline(target) {
@@ -634,7 +677,7 @@ async function onRound(m) {
   hideModal();
   showScreen('game');
   // Khi vào lại giữa ván, server gửi ngay các con đã bị tìm thấy => onClaimed phải chờ bản đồ dựng xong.
-  state.sceneReady = startScene(m.seed, m.level, m.theme, 'portrait');
+  state.sceneReady = startScene(m.seed, m.level, m.theme, 'portrait', Boolean(m.secret));
   if (!(await state.sceneReady)) return;
   toast(`Ván ${m.round}/${m.total} · ${themeLabel()}`);
   maybeShowTouchTip();
@@ -653,21 +696,49 @@ async function onClaimed(m) {
   state.players = m.players;
   renderScores();
   const mine = m.by === state.myId;
+  const pts = m.points || 1;
   markFound(m.target, mine ? 'me' : 'opp');
-  toast(mine ? `Bạn tìm thấy ${NAMES[m.target]}! +1` : `${nameOf(m.by)} tìm thấy ${NAMES[m.target]} trước!`);
+  toast(mine ? `Bạn tìm thấy ${NAMES[m.target]}! +${pts}` : `${nameOf(m.by)} tìm thấy ${NAMES[m.target]} trước! (+${pts})`);
 }
 
-// Hết ván (cả Bubu và Dudu đã có chủ): hiện thẻ kết quả – mỗi người 1 con, hay 1 người bắt trọn cả 2.
+// Hết ván (mọi đích đã có chủ): hiện thẻ kết quả kèm đếm ngược tới ván sau + nút "Ván tiếp theo".
 // Ván cuối thì bỏ qua, vì bảng tổng kết cả trận sẽ hiện ngay sau đó.
 function onRoundEnd(m) {
   state.endTime = Date.now();
   stopTimer();
   if (m.round >= m.total) return;
+  const nextAt = Date.now() + (m.nextIn || 10000);
   const { title, text } = roundSummary(state.found, oppName());
-  const art = withFooter(targetsArt(roundSpecs(), state.found, { me: 'Bạn', opp: oppName() }), 'Ván sau sắp bắt đầu');
+  const names = { me: 'Bạn', opp: oppName() };
+  const { box, footer } = withFooter(targetsArt(roundSpecs(), state.found, names, roundTargets()), '');
+  const actions = [{ label: 'Ván tiếp theo ▶', primary: true, keep: true, fn: pressNext }];
   setTimeout(() => {
-    if (state.round === m.round) showModal(title, text, [], art);
+    if (state.round !== m.round) return;
+    showModal(title, text, actions, box);
+    startCountdown(footer, nextAt);
   }, 900);
+}
+
+function startCountdown(footer, nextAt) {
+  const tick = () => {
+    const s = Math.max(0, Math.ceil((nextAt - Date.now()) / 1000));
+    footer.textContent = `Ván sau tự bắt đầu sau ${s} giây`;
+  };
+  tick();
+  clearInterval(modalTimer);
+  modalTimer = setInterval(tick, 250);
+}
+
+function pressNext(btn) {
+  state.net?.send({ t: 'next' });
+  btn.disabled = true;
+  btn.textContent = 'Đã sẵn sàng ✓ Chờ bạn kia…';
+}
+
+// Có người bấm "Ván tiếp theo": nếu là đối thủ thì nhắc mình bấm theo.
+function onReady(m) {
+  const oppReady = m.ids.some((id) => id !== state.myId);
+  if (oppReady && !m.ids.includes(state.myId)) toast(`${oppName()} đã sẵn sàng! Bấm "Ván tiếp theo" nhé ▶`, 2500);
 }
 
 function onGameOver(m) {

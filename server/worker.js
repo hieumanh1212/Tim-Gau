@@ -4,9 +4,11 @@ import { DurableObject } from 'cloudflare:workers';
 
 const MAX_PLAYERS = 2;
 const MAX_ROUNDS = 5;
-const NEXT_ROUND_DELAY = 3500;
+const NEXT_ROUND_DELAY = 10000; // thẻ kết quả hiện tối đa 10 giây (cả 2 bấm "Ván tiếp theo" thì sang ngay)
 const LEVELS = new Set(['easy', 'medium', 'hard']);
-const TARGETS = new Set(['bubu', 'dudu']);
+// Lượt "Tìm síc-rịt": thêm ảnh bí mật, ai tìm ra được +3 điểm. Từ ván 2, ~35%/ván, mỗi trận có ít nhất 1 lượt.
+const SECRET_RATE = 0.35;
+const POINTS = { bubu: 1, dudu: 1, secret: 3 };
 const ROOM_PATH = /^\/room\/([A-Za-z0-9]{4,8})$/;
 const THEME_KEY = /^[a-z]{1,16}$/; // tên bối cảnh do client định nghĩa; 'random' => client tự chọn theo seed
 const CLIENT_ID = /^[A-Za-z0-9-]{6,40}$/;
@@ -46,8 +48,9 @@ const cleanName = (name) => String(name ?? '').trim().slice(0, 16) || 'Gấu con
 
 const HANDLERS = {
   hello: (room, player, msg) => room.setName(player, msg.name),
-  start: (room, player, msg) => room.start(player, msg.level, msg.theme),
+  start: (room, player, msg) => room.start(player, msg),
   claim: (room, player, msg) => room.claim(player, msg),
+  next: (room, player) => room.ready(player), // bấm "Ván tiếp theo" trên thẻ kết quả
   bye: (room, player) => room.drop(player), // người chơi chủ động rời phòng => rời ngay, không giữ chỗ
   ping: () => {},
 };
@@ -108,9 +111,9 @@ export class Room extends DurableObject {
 
   sendGameState(player) {
     const game = this.game;
-    send(player.ws, { t: 'round', round: game.round, total: MAX_ROUNDS, level: game.level, theme: game.theme, seed: game.seed });
+    send(player.ws, this.roundMessage());
     for (const [target, by] of Object.entries(game.claimed)) {
-      send(player.ws, { t: 'claimed', round: game.round, target, by, players: this.playerList() });
+      send(player.ws, { t: 'claimed', round: game.round, target, by, points: POINTS[target], players: this.playerList() });
     }
   }
 
@@ -125,7 +128,7 @@ export class Room extends DurableObject {
     this.broadcastRoom();
   }
 
-  start(player, level, theme) {
+  start(player, { level, theme, secret }) {
     if (player.id !== this.hostId) {
       send(player.ws, { t: 'error', msg: 'Chỉ chủ phòng mới bắt đầu được.' });
       return;
@@ -139,42 +142,69 @@ export class Room extends DurableObject {
     this.game = {
       level: LEVELS.has(level) ? level : 'easy',
       theme: THEME_KEY.test(String(theme)) ? theme : 'random',
+      secretOk: secret === true, // chủ phòng báo có ảnh trong thư mục secret
+      secretsPlayed: 0,
       round: 0,
       claimed: {},
+      waiting: false,
+      readyIds: new Set(),
     };
     this.nextRound();
+  }
+
+  // Có phải lượt "Tìm síc-rịt" không: từ ván 2, ngẫu nhiên; ván cuối mà chưa có lượt nào thì bắt buộc có.
+  rollSecret(game) {
+    if (!game.secretOk || game.round < 2) return false;
+    if (game.round === MAX_ROUNDS && game.secretsPlayed === 0) return true;
+    return Math.random() < SECRET_RATE;
+  }
+
+  roundMessage() {
+    const g = this.game;
+    return { t: 'round', round: g.round, total: MAX_ROUNDS, level: g.level, theme: g.theme, seed: g.seed, secret: g.secret };
   }
 
   nextRound() {
     const game = this.game;
     if (!game) return;
+    this.clearTimer();
     game.round += 1;
     game.claimed = {};
+    game.waiting = false;
+    game.readyIds.clear();
     game.seed = Math.floor(Math.random() * 2 ** 31); // lưu lại để gửi cho người chơi kết nối lại giữa ván
-    this.broadcast({
-      t: 'round',
-      round: game.round,
-      total: MAX_ROUNDS,
-      level: game.level,
-      theme: game.theme,
-      seed: game.seed,
-    });
+    game.secret = this.rollSecret(game);
+    game.targets = game.secret ? ['bubu', 'dudu', 'secret'] : ['bubu', 'dudu'];
+    if (game.secret) game.secretsPlayed += 1;
+    this.broadcast(this.roundMessage());
   }
 
   claim(player, msg) {
     const game = this.game;
-    const valid = game && msg.round === game.round && TARGETS.has(msg.target) && !game.claimed[msg.target];
+    const valid = game && msg.round === game.round && game.targets.includes(msg.target) && !game.claimed[msg.target];
     if (!valid) return;
     game.claimed[msg.target] = player.id;
-    player.score += 1;
-    this.broadcast({ t: 'claimed', round: game.round, target: msg.target, by: player.id, players: this.playerList() });
-    if (Object.keys(game.claimed).length === TARGETS.size) this.endRound();
+    player.score += POINTS[msg.target];
+    this.broadcast({ t: 'claimed', round: game.round, target: msg.target, by: player.id, points: POINTS[msg.target], players: this.playerList() });
+    if (game.targets.every((t) => game.claimed[t])) this.endRound();
+  }
+
+  // Người chơi bấm "Ván tiếp theo": đủ người đang kết nối cùng bấm => sang ván ngay.
+  ready(player) {
+    const game = this.game;
+    if (!game?.waiting) return;
+    game.readyIds.add(player.id);
+    const connected = [...this.players.values()].filter((p) => p.ws).length;
+    this.broadcast({ t: 'ready', ids: [...game.readyIds], need: connected });
+    if (game.readyIds.size >= connected) this.nextRound();
   }
 
   endRound() {
     const game = this.game;
-    this.broadcast({ t: 'roundEnd', round: game.round, total: MAX_ROUNDS, players: this.playerList() });
-    if (game.round < MAX_ROUNDS) {
+    const last = game.round >= MAX_ROUNDS;
+    this.broadcast({ t: 'roundEnd', round: game.round, total: MAX_ROUNDS, nextIn: last ? 0 : NEXT_ROUND_DELAY, players: this.playerList() });
+    if (!last) {
+      game.waiting = true;
       this.timer = setTimeout(() => this.nextRound(), NEXT_ROUND_DELAY);
       return;
     }

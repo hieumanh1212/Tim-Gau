@@ -505,6 +505,49 @@ function drawHeld(ctx, c) {
 }
 
 // ---------- API chính ----------
+// ---------- Ảnh "síc-rịt": tấm polaroid nhỏ nằm lẫn trong đám đông ----------
+export const SECRET_SPEC = { kind: 'photo', target: 'secret', acc: null, held: null };
+const POLA = { x: -0.42, y: -0.46, w: 0.84, h: 0.92, pad: 0.05, bottom: 0.17 };
+
+// Cắt ảnh cho vừa khung (giữ tỉ lệ); lấy lệch lên trên vì khuôn mặt thường ở nửa trên ảnh.
+function coverCrop(w, h, aspect) {
+  if (w / h > aspect) {
+    const sw = h * aspect;
+    return [(w - sw) / 2, 0, sw, h];
+  }
+  const sh = w / aspect;
+  return [0, (h - sh) * 0.3, w, sh];
+}
+
+function drawPhotoChar(ctx, c) {
+  const p = POLA;
+  blob(ctx, 0, 0.5, 0.36, 0.05, 'rgba(0,0,0,0.15)', 0, false);
+  ctx.beginPath();
+  ctx.roundRect(p.x, p.y, p.w, p.h, 0.03);
+  ctx.fillStyle = '#fffdf8';
+  ctx.fill();
+  ctx.stroke();
+  const px = p.x + p.pad;
+  const py = p.y + p.pad;
+  const pw = p.w - p.pad * 2;
+  const ph = p.h - p.pad - p.bottom;
+  ctx.drawImage(c.photo.canvas, ...coverCrop(c.photo.w, c.photo.h, pw / ph), px, py, pw, ph);
+  ctx.save();
+  ctx.lineWidth = 0.015;
+  ctx.strokeRect(px, py, pw, ph);
+  ctx.translate(0, p.y);
+  ctx.rotate(-0.18);
+  ctx.fillStyle = 'rgba(253,224,71,0.8)';
+  ctx.fillRect(-0.13, -0.045, 0.26, 0.09);
+  ctx.restore();
+  heart(ctx, 0.3, p.y + p.h - 0.085, 0.045, '#ff5d8f');
+}
+
+// Chạm vào tấm polaroid (toạ độ cục bộ).
+export function photoHit(lx, ly) {
+  return Math.abs(lx) <= POLA.w / 2 + 0.02 && ly >= POLA.y - 0.02 && ly <= POLA.y + POLA.h + 0.02;
+}
+
 export function drawCharacter(ctx, c) {
   ctx.save();
   ctx.translate(c.x, c.y);
@@ -514,7 +557,8 @@ export function drawCharacter(ctx, c) {
   ctx.strokeStyle = OUTLINE;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  if (c.sprite) drawSpriteChar(ctx, c);
+  if (c.photo) drawPhotoChar(ctx, c);
+  else if (c.sprite) drawSpriteChar(ctx, c);
   else drawVectorChar(ctx, c);
   ctx.restore();
 }

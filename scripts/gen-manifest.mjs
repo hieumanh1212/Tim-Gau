@@ -1,4 +1,4 @@
-// Chép ảnh từ tim-gau/bubu và tim-gau/dudu vào public/assets/{bubu,dudu} (đổi tên gọn: 001.jpg, 002.png...)
+// Chép ảnh từ tim-gau/bubu, tim-gau/dudu, tim-gau/secret vào public/assets/{bubu,dudu} (đổi tên gọn: 001.jpg, 002.png...)
 // và ghi danh sách vào public/assets/manifest.json.
 // Chạy lại mỗi khi thêm/xoá ảnh:  node scripts/gen-manifest.mjs
 import { readdirSync, writeFileSync, existsSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
@@ -23,6 +23,6 @@ function syncFolder(folder) {
   });
 }
 
-const manifest = { bubu: syncFolder('bubu'), dudu: syncFolder('dudu') };
+const manifest = { bubu: syncFolder('bubu'), dudu: syncFolder('dudu'), secret: syncFolder('secret') };
 writeFileSync(join(assets, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`Đã chép: bubu ${manifest.bubu.length} ảnh, dudu ${manifest.dudu.length} ảnh`);
+console.log(`Đã chép: bubu ${manifest.bubu.length} ảnh, dudu ${manifest.dudu.length} ảnh, secret ${manifest.secret.length} ảnh`);

@@ -331,3 +331,70 @@ button.primary:hover { background: #f97845; }
 @media (prefers-reduced-motion: reduce) {
   .modal .card, .modal .card::before, .modal .card::after, .res-tile { animation: none; }
 }
+
+/* ---- Lượt "Tìm síc-rịt" ---- */
+.tcard.secret { border-color: #f5c518; background: #fef9c3; }
+.tcard.secret span { color: #b45309; }
+.res-tile.secret { border-color: #f5c518; background: #fef9c3; box-shadow: 0 0 0 3px rgba(245, 197, 24, 0.35); }
+.res-row.three { gap: 8px; }
+.res-row.three .res-tile { width: 100px; }
+.res-row.three .res-tile canvas { width: 74px; height: 74px; }
+
+.secret-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #7c3aed 0%, #2e1065 55%, #12062b 100%);
+}
+.secret-intro.play { animation: si-fade 2.8s ease forwards; }
+.si-stars {
+  position: absolute;
+  inset: -50%;
+  background-image:
+    radial-gradient(#fde047 1.6px, transparent 2.2px),
+    radial-gradient(#ffffff 1.1px, transparent 1.6px),
+    radial-gradient(#f9a8d4 1.4px, transparent 2px);
+  background-size: 64px 64px, 37px 37px, 91px 91px;
+  background-position: 0 0, 12px 20px, 30px 8px;
+  opacity: 0.8;
+  animation: si-rotate 7s linear infinite;
+}
+.si-card { position: relative; text-align: center; color: #fff; padding: 16px; animation: si-pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.si-eyebrow { font-size: 0.9rem; letter-spacing: 3px; text-transform: uppercase; color: #e9d5ff; }
+.si-title {
+  margin: 4px 0;
+  font-size: clamp(1.6rem, 8.5vw, 3.4rem);
+  white-space: nowrap; /* không xuống dòng giữa "SÍC-RỊT" */
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fde047;
+  text-shadow: 0 4px 0 #b45309, 0 0 28px rgba(253, 224, 71, 0.75);
+  animation: si-shake 0.45s 0.7s ease-in-out 3;
+}
+#si-photo {
+  display: block;
+  width: 160px;
+  height: 160px;
+  margin: 10px auto;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45));
+  animation: si-spin-in 0.9s 0.25s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.si-text { font-size: 1.15rem; }
+.si-text b { color: #fde047; }
+
+@keyframes si-fade { 0% { opacity: 0; } 8% { opacity: 1; } 86% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes si-rotate { to { transform: rotate(360deg); } }
+@keyframes si-pop { from { transform: scale(0.3) rotate(-10deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes si-shake {
+  0%, 100% { transform: rotate(0) scale(1); }
+  25% { transform: rotate(-4deg) scale(1.08); }
+  75% { transform: rotate(4deg) scale(1.08); }
+}
+@keyframes si-spin-in { from { transform: rotate(-220deg) scale(0); } to { transform: rotate(-6deg) scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-stars, .si-card, .si-title, #si-photo { animation: none; }
+}
