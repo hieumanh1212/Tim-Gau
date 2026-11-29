@@ -144,13 +144,18 @@ async function loadSprite(url, id) {
   const data = imageData.data;
   if (!removeBackground(data, w, h)) {
     console.info('Bỏ qua ảnh vì không xoá được nền:', url);
+    full.width = 0;
     return null;
   }
   fctx.putImageData(imageData, 0, 0);
   const box = opaqueBox(data, w, h);
   const canvas = makeCanvas(box.w, box.h);
-  canvas.getContext('2d').drawImage(full, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
-  return { id, canvas, w: box.w, h: box.h, mask: alphaMask(data, w, box) };
+  // willReadFrequently => canvas xử lý bằng CPU, không bị Chrome Android xoá trắng khi thiếu bộ nhớ đồ hoạ
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(full, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+  const mask = alphaMask(data, w, box);
+  full.width = 0; // giải phóng canvas tạm ngay
+  full.height = 0;
+  return { id, canvas, w: box.w, h: box.h, mask };
 }
 
 async function loadGroup(base, folder, files) {

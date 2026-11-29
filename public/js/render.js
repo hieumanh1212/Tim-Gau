@@ -6,7 +6,8 @@ const TAU = Math.PI * 2;
 const CACHE_MAX_SIDE = 4096;
 // Điện thoại (màn hình cảm ứng) dùng ảnh đệm nhỏ hơn để không bị trình duyệt giết tab vì hết bộ nhớ.
 const IS_TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const CACHE_MAX_PIXELS = IS_TOUCH ? 9_000_000 : 14_000_000; // dưới giới hạn canvas của Safari iOS (~16.7M pixel)
+// Android tầm trung hay bị Chrome xoá trắng canvas lớn khi thiếu bộ nhớ đồ hoạ => điện thoại chỉ dùng ~4 triệu pixel.
+const CACHE_MAX_PIXELS = IS_TOUCH ? 4_000_000 : 14_000_000;
 const CACHE_MAX_SCALE = 2;
 
 const inRect = (x, y, pad, r) => x + pad > r.x0 && x - pad < r.x1 && y + pad > r.y0 && y - pad < r.y1;
@@ -52,17 +53,43 @@ function drawDecor(ctx, theme, scene, rect) {
 }
 
 // Vẽ sẵn toàn bộ bức hình vào 1 canvas đệm => kéo / zoom xa chỉ cần dán ảnh, rất nhẹ kể cả 3000 con.
-export function createSceneCache(scene) {
+// cache.ok = false khi ảnh đệm hỏng (không cấp được bộ nhớ, hoặc bị trình duyệt xoá) => phải vẽ trực tiếp.
+// onChange: gọi khi ảnh đệm hỏng / được vẽ lại, để khung nhìn vẽ lại màn hình.
+export function createSceneCache(scene, onChange = () => {}) {
   const bySide = CACHE_MAX_SIDE / Math.max(scene.width, scene.height);
   const byArea = Math.sqrt(CACHE_MAX_PIXELS / (scene.width * scene.height));
   const scale = Math.min(CACHE_MAX_SCALE, bySide, byArea);
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(scene.width * scale);
   canvas.height = Math.ceil(scene.height * scale);
-  const ctx = canvas.getContext('2d');
-  ctx.scale(scale, scale);
+  const cache = { canvas, scale, ok: false };
+  renderCache(cache, scene);
+  canvas.addEventListener('contextlost', () => {
+    cache.ok = false;
+    onChange();
+  });
+  canvas.addEventListener('contextrestored', () => {
+    renderCache(cache, scene);
+    onChange();
+  });
+  return cache;
+}
+
+function renderCache(cache, scene) {
+  const ctx = cache.canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(cache.scale, 0, 0, cache.scale, 0, 0);
   drawScene(ctx, scene);
-  return { canvas, scale };
+  cache.ok = cacheLooksDrawn(ctx, cache.canvas);
+}
+
+// Đọc thử 1 điểm ở mép dưới (luôn là nền đất): trong suốt => ảnh đệm trống, không dùng được.
+function cacheLooksDrawn(ctx, canvas) {
+  try {
+    return ctx.getImageData(canvas.width >> 1, canvas.height - 2, 1, 1).data[3] > 0;
+  } catch {
+    return false;
+  }
 }
 
 // Vị trí & bán kính vòng tròn đánh dấu quanh một nhân vật.
@@ -109,7 +136,8 @@ export function drawHint(ctx, hint) {
 
 // Vẽ ảnh chân dung (thẻ tham chiếu Bubu / Dudu).
 export function drawPortrait(canvas, spec) {
-  const ctx = canvas.getContext('2d');
+  // canvas nhỏ xử lý bằng CPU: không bị trình duyệt xoá trắng khi thiếu bộ nhớ đồ hoạ
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const { width: w, height: h } = canvas;
   ctx.clearRect(0, 0, w, h);
   const pose = { rot: 0, flip: false, eyes: 'dot', mouth: 'w', wave: false, extra: null, held: null };

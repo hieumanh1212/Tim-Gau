@@ -224,7 +224,7 @@ function updateTargetCards() {
 // Zoom xa: dán ảnh đệm. Zoom gần (ảnh đệm bị mờ): vẽ nét, chỉ những con trong màn hình.
 function drawSceneLayer(ctx, v) {
   const { scene, cache } = state;
-  const sharpEnough = cache && v.scale * v.dpr <= cache.scale * 1.25;
+  const sharpEnough = cache?.ok && v.scale * v.dpr <= cache.scale * 1.25; // ảnh đệm hỏng => vẽ trực tiếp
   if (sharpEnough) ctx.drawImage(cache.canvas, 0, 0, scene.width, scene.height);
   else drawScene(ctx, scene, v.visibleRect());
 }
@@ -365,7 +365,7 @@ async function startScene(seed, level, theme, shape) {
   await spritesReady;
   await document.fonts?.ready; // để chữ trên biển hiệu vẽ đúng font
   state.scene = buildScene(seed, level, state.sprites, theme, shape);
-  state.cache = createSceneCache(state.scene);
+  state.cache = createSceneCache(state.scene, () => view.requestDraw());
   drawRoundPortraits();
   state.found = { bubu: null, dudu: null };
   state.pending.clear();

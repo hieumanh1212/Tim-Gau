@@ -48,6 +48,7 @@ export class Viewport {
     c.addEventListener('pointerup', (e) => this.up(e));
     c.addEventListener('pointercancel', (e) => this.cancel(e));
     c.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+    c.addEventListener('contextrestored', () => this.requestDraw()); // Android xoá canvas khi thiếu bộ nhớ => vẽ lại
     window.addEventListener('resize', () => this.resize());
   }
 
