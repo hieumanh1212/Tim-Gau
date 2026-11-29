@@ -1,4 +1,4 @@
-import { buildScene, hitTest, findTargetNear, LEVELS } from './scene.js';
+import { buildScene, targetFractions, hitTest, findTargetNear, LEVELS } from './scene.js';
 import { TARGET_SPECS } from './characters.js';
 import { drawScene, createSceneCache, drawRing, drawCross, drawHint, drawPortrait, markerOf, drawBubble, drawConfetti } from './render.js';
 import { randomOf, missLine, EMPTY_LINES, FOUND_LINES, OPP_FOUND_LINES, START_LINES, WIN_TITLES, PARTY, roundSummary, gameOverSummary, SECRET_FOUND_LINES } from './quips.js';
@@ -6,7 +6,7 @@ import { targetsArt, scoreArt, withFooter } from './results.js';
 import { Viewport } from './view.js';
 import { Net } from './net.js';
 import { randomSeed } from './rng.js';
-import { loadSprites, loadSecretPhotos } from './sprites.js';
+import { createSpriteStore } from './sprites.js';
 import { THEMES } from './themes/index.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -45,24 +45,19 @@ const state = {
   round: 0,
   totalRounds: 0,
   sceneReady: Promise.resolve(false),
-  sprites: { bubu: [], dudu: [], secret: [] },
+  store: null, // kho ảnh tải "khi cần"
 };
 
 const view = new Viewport($('#board'), drawBoard, onTap);
 let timerId = null;
 let toastTimer = null;
 
-// Ảnh Bubu/Dudu tải nền; mọi lần dựng màn chơi đều chờ xong bước này (để 2 máy online giống nhau).
-const spritesReady = loadSprites('assets').then((sprites) => {
-  state.sprites = sprites;
+// Kho ảnh: chỉ đọc danh sách ảnh lúc mở game; ảnh được tải "khi cần" (mỗi ván 1 Bubu + 1 Dudu (+1 síc-rịt)).
+const storeReady = createSpriteStore('assets').then((store) => {
+  state.store = store;
   drawMenuPortraits();
+  return store;
 });
-// Ảnh síc-rịt tải ngầm sau ảnh Bubu/Dudu; chỉ lượt síc-rịt mới phải chờ (thường đã tải xong từ trước).
-const secretsReady = spritesReady
-  .then(() => loadSecretPhotos('assets', state.sprites.secretFiles))
-  .then((photos) => {
-    state.sprites.secret = photos;
-  });
 
 // ---------- Tiện ích ----------
 function load(key, fallback) {
@@ -107,7 +102,7 @@ function playerName() {
 const roundTargets = () => state.scene?.targets || ['bubu', 'dudu'];
 const allFound = () => roundTargets().every((t) => state.found[t]);
 // Có ảnh síc-rịt không (theo danh sách, không cần chờ tải xong).
-const hasSecrets = () => (state.sprites.secretFiles || []).length > 0;
+const hasSecrets = () => (state.store?.count('secret') || 0) > 0;
 const findTarget = (t) => state.scene.chars.find((c) => c.target === t);
 const isHost = () => state.hostId === state.myId;
 
@@ -215,14 +210,25 @@ function renderScores() {
   box.replaceChildren(...chips);
 }
 
-function randomPortraitSpec(target) {
-  const list = state.sprites[target].filter(Boolean); // danh sách giữ chỗ trống cho ảnh bị bỏ qua
-  if (!list.length) return TARGET_SPECS[target];
-  return { ...TARGET_SPECS[target], sprite: list[Math.floor(Math.random() * list.length)] };
+// Menu: tải 1 ảnh ngẫu nhiên của Bubu và Dudu để làm thẻ giới thiệu.
+async function drawMenuPortraits() {
+  for (const cv of $$('.refs canvas.portrait')) {
+    const target = cv.dataset.target;
+    const sprite = await state.store.resolve(target, Math.random());
+    if (sprite) drawPortrait(cv, { ...TARGET_SPECS[target], sprite });
+  }
 }
 
-function drawMenuPortraits() {
-  $$('.refs canvas.portrait').forEach((cv) => drawPortrait(cv, randomPortraitSpec(cv.dataset.target)));
+// Tải đúng ảnh Bubu/Dudu (+ síc-rịt) mà ván có seed này sẽ dùng.
+async function loadRoundSprites(seed, secret) {
+  const store = await storeReady;
+  const fr = targetFractions(seed, secret);
+  const [bubu, dudu, photo] = await Promise.all([
+    store.resolve('bubu', fr.bubu),
+    store.resolve('dudu', fr.dudu),
+    secret ? store.resolve('secret', fr.secret) : null,
+  ]);
+  return { bubu, dudu, secret: photo };
 }
 
 // Thẻ trên HUD hiển thị đúng ảnh Bubu/Dudu của ván hiện tại.
@@ -422,13 +428,12 @@ function releaseCache() {
 async function startScene(seed, level, theme, shape, secret = false) {
   const token = ++sceneToken;
   toast('🐻 Đang chuẩn bị bản đồ…', 4000);
-  await spritesReady;
-  if (secret) await secretsReady;
+  const picked = await loadRoundSprites(seed, secret); // chỉ tải 2-3 ảnh của ván này
   await document.fonts?.ready; // để chữ trên biển hiệu vẽ đúng font
   await nextFrame(); // cho thông báo kịp hiện ra trước khi vẽ bản đồ (máy yếu mất 1-2 giây)
   if (token !== sceneToken || state.screen !== 'game') return false;
   releaseCache();
-  state.scene = buildScene(seed, level, state.sprites, theme, shape, secret);
+  state.scene = buildScene(seed, level, picked, theme, shape, secret);
   state.cache = createSceneCache(state.scene, () => view.requestDraw());
   drawRoundPortraits();
   state.found = Object.fromEntries(state.scene.targets.map((t) => [t, null]));

@@ -15,16 +15,28 @@ const CELL_W = 62;
 const CELL_H = 78;
 const LOOK_SALT = 0x5bd1e995;
 const PROP_FILL = 0.85; // dùng 85% số ô dư cho đồ vật, phần còn lại để trống cho thoáng
-const NO_SPRITES = { bubu: [], dudu: [] };
+const NO_PICKS = { bubu: null, dudu: null, secret: null };
 // Tỉ lệ cột/hàng của lưới: 'portrait' => bản đồ dọc (hợp điện thoại), 'landscape' => bản đồ ngang.
 const SHAPE_RATIO = { portrait: 0.75, landscape: 1.7 };
 const LANE_HALF = 0.95; // vùng trống quanh tâm làn (theo chiều cao ô) – không đặt nhân vật/đồ vật
 const LANE_DRAW = 1.0; // bề rộng vẽ làn (theo chiều cao ô)
 
+// Con số chọn ảnh (0..1) cho ván: tính từ seed => giống nhau trên mọi máy.
+// Gọi TRƯỚC buildScene để tải đúng ảnh cần dùng (kho ảnh tải "khi cần").
+export function targetFractions(seed, secret = false) {
+  return drawPicks(mulberry32(seed ^ LOOK_SALT), secret);
+}
+
+function drawPicks(rnd, secret) {
+  const secretFraction = secret ? rnd() : null;
+  return { secret: secretFraction, bubu: rnd(), dudu: rnd() };
+}
+
 // Hai luồng ngẫu nhiên tách biệt: "layout" (vị trí, đồ vật) và "looks" (ngoại hình / ảnh).
-// Nhờ vậy vị trí Bubu/Dudu luôn giống nhau trên 2 máy kể cả khi số ảnh tải được khác nhau.
-// secret = true => lượt "Tìm síc-rịt": thêm 1 tấm ảnh bí mật (nếu có ảnh trong thư mục secret).
-export function buildScene(seed, levelKey, sprites = NO_SPRITES, themeKey = 'random', shape = 'portrait', secret = false) {
+// Nhờ vậy vị trí Bubu/Dudu luôn giống nhau trên 2 máy kể cả khi ảnh tải được khác nhau.
+// picked = { bubu, dudu, secret }: ảnh đã tải sẵn cho ván này (null => vẽ bằng code / không có síc-rịt).
+// secret = true => lượt "Tìm síc-rịt": thêm 1 tấm ảnh bí mật (nếu tải được ảnh).
+export function buildScene(seed, levelKey, picked = NO_PICKS, themeKey = 'random', shape = 'portrait', secret = false) {
   const level = LEVELS[levelKey] ? levelKey : 'easy';
   const cfg = LEVELS[level];
   const theme = THEMES[resolveTheme(themeKey, seed)];
@@ -35,12 +47,13 @@ export function buildScene(seed, levelKey, sprites = NO_SPRITES, themeKey = 'ran
   const { grid, lanes, width, height } = planGrid(cfg, theme, laneSpecs(layout, theme), top, shape);
   const props = theme.layout(layout, grid).map((p) => propRect(p, top));
 
-  const photo = secret ? pickSprite(looks, sprites.secret || []) : null;
+  drawPicks(looks, secret); // tiêu thụ đúng các số ngẫu nhiên đã dùng để chọn ảnh (giữ trình tự như targetFractions)
+  const photo = secret ? picked.secret : null;
   const targets = photo ? ['bubu', 'dudu', 'secret'] : ['bubu', 'dudu'];
   const cells = shuffle(layout, freeCells(grid)).slice(0, cfg.count);
   const outfits = theme.outfits || DEFAULT_OUTFITS;
   const chars = cells
-    .map((cell, i) => ({ ...place(layout, cell, top), ...specFor(i, looks, cfg, sprites, outfits, photo) }))
+    .map((cell, i) => ({ ...place(layout, cell, top), ...specFor(i, looks, cfg, picked, outfits, photo) }))
     .sort((a, b) => a.y - b.y);
   const layers = [...chars, ...props].sort((a, b) => baseOf(a) - baseOf(b));
 
@@ -97,28 +110,16 @@ function laneWorld(spec, width, height, top) {
   };
 }
 
-function specFor(i, rnd, cfg, sprites, outfits, photo) {
-  if (i === 0) return targetSpec('bubu', rnd, sprites);
-  if (i === 1) return targetSpec('dudu', rnd, sprites);
+function specFor(i, rnd, cfg, picked, outfits, photo) {
+  if (i === 0) return targetSpec('bubu', picked.bubu);
+  if (i === 1) return targetSpec('dudu', picked.dudu);
   if (i === 2 && photo) return { ...SECRET_SPEC, photo };
   return makeDecoy(rnd, rnd() < cfg.tricky, outfits);
 }
 
-function targetSpec(target, rnd, sprites) {
-  const list = sprites[target];
+function targetSpec(target, sprite) {
   const base = { ...TARGET_SPECS[target], held: null }; // hàng thật không cầm đồ
-  const sprite = list.length ? pickSprite(rnd, list) : null;
   return sprite ? { ...base, sprite } : base;
-}
-
-// Chọn theo vị trí trong danh sách (có chỗ trống = ảnh bị bỏ qua); trúng chỗ trống thì lấy ảnh kế tiếp.
-function pickSprite(rnd, list) {
-  const start = Math.floor(rnd() * list.length);
-  for (let k = 0; k < list.length; k++) {
-    const sprite = list[(start + k) % list.length];
-    if (sprite) return sprite;
-  }
-  return null;
 }
 
 function place(rnd, cell, top) {

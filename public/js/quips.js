@@ -22,7 +22,7 @@ export function missLine(c) {
   return randomOf(MISS_BY_KIND[c.kind] || MISS_GENERIC);
 }
 
-export const EMPTY_LINES = ['Chỗ này trống trơn mà 😅', 'Ở đây chỉ có cỏ thôi~', 'Hụt rồi! 🙈', 'Bấm vào bạn gấu cơ!'];
+export const EMPTY_LINES = ['Chỗ này trống trơn mà 😅', 'Ở đây không có ai hết~', 'Hụt rồi! 🙈', 'Bấm vào bạn gấu cơ!'];
 
 export const FOUND_LINES = ['Bị bắt rồi! 🙈', 'Hihi, giỏi ghê!', 'Sao cậu thấy tớ?', 'Trốn kỹ vậy mà…', 'Yayyy! 🎉', 'Ò ó o~ thua rồi!'];
 

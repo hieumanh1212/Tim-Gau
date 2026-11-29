@@ -160,16 +160,6 @@ async function loadSprite(url, id) {
   return { id, canvas, w: box.w, h: box.h, mask };
 }
 
-async function loadGroup(base, folder, files) {
-  const list = Array.isArray(files) ? files : [];
-  const sprites = await Promise.all(
-    list.map((f, i) => loadSprite(`${base}/${folder}/${encodeURIComponent(f)}`, `${folder}-${i}`)),
-  );
-  // Giữ nguyên vị trí (ảnh bị bỏ qua => null) để chỉ số ảnh giống nhau trên mọi máy:
-  // nếu 1 ảnh sát ngưỡng bị bỏ qua ở máy này mà không bị ở máy kia, các ảnh khác vẫn không bị lệch.
-  return sprites;
-}
-
 // Ảnh "síc-rịt" (ảnh thật của bạn bè): giữ nguyên ảnh, chỉ thu nhỏ – sẽ được đóng khung polaroid khi vẽ.
 const PHOTO_SIDE = 260;
 
@@ -184,21 +174,32 @@ async function loadPhoto(url, id) {
   return { id, canvas, w, h };
 }
 
-// Ảnh síc-rịt tải riêng, chạy ngầm sau khi game đã mở (không bắt người chơi chờ ở ván thường).
-export async function loadSecretPhotos(base, files) {
-  const list = Array.isArray(files) ? files : [];
-  return Promise.all(list.map((f, i) => loadPhoto(`${base}/secret/${encodeURIComponent(f)}`, `secret-${i}`)));
-}
-
-// secretFiles: danh sách tên ảnh síc-rịt (chưa tải) – dùng loadSecretPhotos để tải.
-export async function loadSprites(base = 'assets') {
+// Kho ảnh tải "khi cần": mỗi ván chỉ tải đúng 1 ảnh Bubu, 1 ảnh Dudu (và 1 ảnh síc-rịt nếu có),
+// thay vì tải + xử lý toàn bộ ảnh lúc mở game (rất chậm trên điện thoại yếu / mạng 4G chậm).
+export async function createSpriteStore(base = 'assets') {
   const manifest = await fetchManifest(`${base}/manifest.json`);
-  const [bubu, dudu] = await Promise.all([
-    loadGroup(base, 'bubu', manifest.bubu),
-    loadGroup(base, 'dudu', manifest.dudu),
-  ]);
-  const secretFiles = Array.isArray(manifest.secret) ? manifest.secret : [];
-  return { bubu, dudu, secret: [], secretFiles };
+  const files = (group) => (Array.isArray(manifest[group]) ? manifest[group] : []);
+  const cache = new Map();
+  const load = (group, i) => {
+    const key = `${group}:${i}`;
+    if (!cache.has(key)) {
+      const url = `${base}/${group}/${encodeURIComponent(files(group)[i])}`;
+      cache.set(key, group === 'secret' ? loadPhoto(url, `${group}-${i}`) : loadSprite(url, `${group}-${i}`));
+    }
+    return cache.get(key);
+  };
+  // fraction (0..1) => vị trí bắt đầu trong danh sách; ảnh hỏng/không xoá được nền thì lấy ảnh kế tiếp.
+  // Cùng fraction => cùng ảnh trên mọi máy.
+  const resolve = async (group, fraction) => {
+    const list = files(group);
+    const start = Math.floor(fraction * list.length);
+    for (let k = 0; k < list.length; k++) {
+      const sprite = await load(group, (start + k) % list.length);
+      if (sprite) return sprite;
+    }
+    return null;
+  };
+  return { resolve, count: (group) => files(group).length };
 }
 
 // Khung vẽ ảnh trong toạ độ cục bộ nhân vật (rộng tối đa 0.85, cao tối đa 0.95, chạm đất ở y = 0.48).

@@ -24,6 +24,15 @@ jobs:
       - uses: actions/checkout@v7
       - name: Tạo danh sách ảnh Bubu/Dudu
         run: node scripts/gen-manifest.mjs
+      # Ảnh síc-rịt là ảnh chụp gốc (400-700KB): thu về tối đa 600px cho bản đưa lên web (~50-80KB/ảnh)
+      # để điện thoại / mạng 4G chậm tải nhanh. Ảnh gốc trong secret/ không bị đổi.
+      - name: Thu nhỏ ảnh síc-rịt
+        run: |
+          command -v mogrify >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+          shopt -s nullglob nocaseglob
+          files=(public/assets/secret/*.{jpg,jpeg,png,webp})
+          if [ ${#files[@]} -gt 0 ]; then mogrify -auto-orient -resize '600x600>' -quality 82 "${files[@]}"; fi
+          du -sh public/assets/secret || true
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
