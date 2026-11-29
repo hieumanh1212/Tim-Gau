@@ -6,7 +6,7 @@ import { targetsArt, scoreArt, withFooter } from './results.js';
 import { Viewport } from './view.js';
 import { Net } from './net.js';
 import { randomSeed } from './rng.js';
-import { loadSprites } from './sprites.js';
+import { loadSprites, loadSecretPhotos } from './sprites.js';
 import { THEMES } from './themes/index.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -57,6 +57,12 @@ const spritesReady = loadSprites('assets').then((sprites) => {
   state.sprites = sprites;
   drawMenuPortraits();
 });
+// Ảnh síc-rịt tải ngầm sau ảnh Bubu/Dudu; chỉ lượt síc-rịt mới phải chờ (thường đã tải xong từ trước).
+const secretsReady = spritesReady
+  .then(() => loadSecretPhotos('assets', state.sprites.secretFiles))
+  .then((photos) => {
+    state.sprites.secret = photos;
+  });
 
 // ---------- Tiện ích ----------
 function load(key, fallback) {
@@ -100,7 +106,8 @@ function playerName() {
 // Danh sách cần tìm của ván: Bubu, Dudu (+ ảnh síc-rịt ở lượt đặc biệt).
 const roundTargets = () => state.scene?.targets || ['bubu', 'dudu'];
 const allFound = () => roundTargets().every((t) => state.found[t]);
-const hasSecrets = () => state.sprites.secret.some(Boolean);
+// Có ảnh síc-rịt không (theo danh sách, không cần chờ tải xong).
+const hasSecrets = () => (state.sprites.secretFiles || []).length > 0;
 const findTarget = (t) => state.scene.chars.find((c) => c.target === t);
 const isHost = () => state.hostId === state.myId;
 
@@ -416,6 +423,7 @@ async function startScene(seed, level, theme, shape, secret = false) {
   const token = ++sceneToken;
   toast('🐻 Đang chuẩn bị bản đồ…', 4000);
   await spritesReady;
+  if (secret) await secretsReady;
   await document.fonts?.ready; // để chữ trên biển hiệu vẽ đúng font
   await nextFrame(); // cho thông báo kịp hiện ra trước khi vẽ bản đồ (máy yếu mất 1-2 giây)
   if (token !== sceneToken || state.screen !== 'game') return false;

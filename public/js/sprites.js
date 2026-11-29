@@ -184,19 +184,21 @@ async function loadPhoto(url, id) {
   return { id, canvas, w, h };
 }
 
-async function loadPhotos(base, files) {
+// Ảnh síc-rịt tải riêng, chạy ngầm sau khi game đã mở (không bắt người chơi chờ ở ván thường).
+export async function loadSecretPhotos(base, files) {
   const list = Array.isArray(files) ? files : [];
   return Promise.all(list.map((f, i) => loadPhoto(`${base}/secret/${encodeURIComponent(f)}`, `secret-${i}`)));
 }
 
+// secretFiles: danh sách tên ảnh síc-rịt (chưa tải) – dùng loadSecretPhotos để tải.
 export async function loadSprites(base = 'assets') {
   const manifest = await fetchManifest(`${base}/manifest.json`);
-  const [bubu, dudu, secret] = await Promise.all([
+  const [bubu, dudu] = await Promise.all([
     loadGroup(base, 'bubu', manifest.bubu),
     loadGroup(base, 'dudu', manifest.dudu),
-    loadPhotos(base, manifest.secret),
   ]);
-  return { bubu, dudu, secret };
+  const secretFiles = Array.isArray(manifest.secret) ? manifest.secret : [];
+  return { bubu, dudu, secret: [], secretFiles };
 }
 
 // Khung vẽ ảnh trong toạ độ cục bộ nhân vật (rộng tối đa 0.85, cao tối đa 0.95, chạm đất ở y = 0.48).
